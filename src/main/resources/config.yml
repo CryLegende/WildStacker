@@ -393,6 +393,15 @@ entities:
   # You can combine filters using "ENTITY_TYPE:SPAWN_REASON"
   keep-lowest-health: []
 
+  # A list of entities that should never despawn when players go away, like animals.
+  # Vanilla removes hostile mobs when no player is around them; entities of this list are kept instead.
+  # This is applied when an entity spawns and when it gets loaded, and stays on the entity even if
+  # it is removed from the list later.
+  # EntityType list: https://bg-software.com/entities/
+  # SpawnReason list: https://hub.spigotmc.org/javadocs/bukkit/org/bukkit/event/entity/CreatureSpawnEvent.SpawnReason.html
+  # You can combine filters using "ENTITY_TYPE:SPAWN_REASON"
+  persistent-entities: []
+
   # When enabled, parents of the entity will get stacked together after breeding.
   stack-after-breed: true
 
@@ -461,6 +470,25 @@ entities:
   # Should WildStacker add a custom entities-stacking setting to SuperiorSkyblock?
   # When enabling, make sure you add "entities_stacking" section to the settings menu.
   superiorskyblock-hook: false
+
+  # Players that are not part of an island cannot kill the last entity of a stack on it.
+  # They can still kill the rest of the stack, so the next entities of a spawner keep stacking into it.
+  # Island members can kill everything, and so can players in bypass mode of SuperiorSkyblock.
+  # Other damage sources (fall, void, lava, pets...) are not affected.
+  # Requires SuperiorSkyblock2.
+  island-last-entity:
+    # Should the last entity of a stack be protected from players outside the island?
+    enabled: false
+    # Should coop players of the island be able to kill the last entity?
+    coop-players: true
+    # A list of stacks that are protected.
+    # EntityType list: https://bg-software.com/entities/
+    # SpawnReason list: https://hub.spigotmc.org/javadocs/bukkit/org/bukkit/event/entity/CreatureSpawnEvent.SpawnReason.html
+    # You can combine filters using "ENTITY_TYPE:SPAWN_REASON"
+    entities:
+      - SPAWNER
+    # Seconds between two ISLAND_LAST_ENTITY messages sent to the same player (0 sends one on every hit).
+    message-cooldown: 3
 
   # Should drops get calculated in relation to the amount of mobs that died?
   multiply-drops: true

@@ -35,6 +35,7 @@ public final class Locale {
     public static Locale INVALID_SPAWN_CAUSE = new Locale("INVALID_SPAWN_CAUSE");
     public static Locale INVALID_TYPE = new Locale("INVALID_TYPE");
     public static Locale INVALID_UPGRADE = new Locale("INVALID_UPGRADE");
+    public static Locale ISLAND_LAST_ENTITY = new Locale("ISLAND_LAST_ENTITY");
     public static Locale INVENTORY_TWEAKS_TOGGLE_ON = new Locale("INVENTORY_TWEAKS_TOGGLE_ON");
     public static Locale INVENTORY_TWEAKS_TOGGLE_OFF = new Locale("INVENTORY_TWEAKS_TOGGLE_OFF");
     public static Locale INSPECT_GIVE_PLAYER = new Locale("INSPECT_GIVE_PLAYER");

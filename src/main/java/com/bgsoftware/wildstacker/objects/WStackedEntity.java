@@ -589,6 +589,14 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
     @Override
     public void updateNerfed() {
         setNerfed(isNerfed());
+        // Called whenever an entity spawns, loads or transforms, like the persistence below.
+        updatePersistence();
+    }
+
+    private void updatePersistence() {
+        LivingEntity livingEntity = (LivingEntity) object;
+        if (livingEntity.getRemoveWhenFarAway() && GeneralUtils.contains(plugin.getSettings().persistentEntities, this))
+            livingEntity.setRemoveWhenFarAway(false);
     }
 
     @Override

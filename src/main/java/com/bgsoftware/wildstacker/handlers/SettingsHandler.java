@@ -100,14 +100,15 @@ public final class SettingsHandler {
             smartBreedingConsumeEntireInventory, entitiesHideNames, entitiesNamesToggleEnabled, entitiesFastKill,
             entitiesClearEquipment, spawnCorpses, entitiesOneShotEnabled, storeEntities, superiorSkyblockHook,
             multiplyDrops, multiplyExp, multiplyArmadilloScutes, multiplyChickenEggs, multiplySnifferSeeds,
-            multiplyTurtleScutes, spreadDamage, entitiesFillVehicles;
-    public final long entitiesStackInterval;
+            multiplyTurtleScutes, spreadDamage, entitiesFillVehicles, islandLastEntityEnabled, islandLastEntityCoop;
+    public final long entitiesStackInterval, islandLastEntityMessageCooldown;
     public final String entitiesCustomName, entitiesNamesToggleCommand;
     public final NameBuilder<StackedEntity> entitiesNameBuilder;
     public final Sound entitiesExpPickupSound;
     public final int linkedEntitiesMaxDistance, entitiesChunkLimit;
     public final Fast2EnumsArray<EntityType, SpawnCause> blacklistedEntities, whitelistedEntities, entitiesNerfedWhitelist,
-            entitiesNerfedBlacklist, stackDownTypes, keepLowestHealth, entitiesAutoExpPickup, entitiesOneShotWhitelist;
+            entitiesNerfedBlacklist, stackDownTypes, keepLowestHealth, entitiesAutoExpPickup, entitiesOneShotWhitelist,
+            persistentEntities, islandLastEntityTypes;
     public final Fast3EnumsArray<EntityType, SpawnCause, EntityDamageEvent.DamageCause> entitiesInstantKills;
     public final List<String> entitiesDisabledWorlds, entitiesDisabledRegions, entitiesNerfedWorlds, entitiesOneShotTools,
             entitiesFilteredTransforms;
@@ -287,6 +288,8 @@ public final class SettingsHandler {
         mythicMobsCustomNameEnabled = cfg.getBoolean("entities.mythic-mobs-custom-name", true);
         keepLowestHealth = Fast2EnumsArray.fromList(cfg.getStringList("entities.keep-lowest-health"),
                 EntityType.class, SpawnCause.class);
+        persistentEntities = Fast2EnumsArray.fromList(cfg.getStringList("entities.persistent-entities"),
+                EntityType.class, SpawnCause.class);
         stackAfterBreed = cfg.getBoolean("entities.stack-after-breed", true);
         smartBreedingEnabled = cfg.getBoolean("entities.smart-breeding.enabled", false);
         smartBreedingConsumeEntireInventory = cfg.getBoolean("entities.smart-breeding.consume-entire-inventory", false);
@@ -313,6 +316,11 @@ public final class SettingsHandler {
                 EntityType.class, SpawnCause.class);
         storeEntities = cfg.getBoolean("entities.store-entities", true);
         superiorSkyblockHook = cfg.getBoolean("entities.superiorskyblock-hook", false);
+        islandLastEntityEnabled = cfg.getBoolean("entities.island-last-entity.enabled", false);
+        islandLastEntityCoop = cfg.getBoolean("entities.island-last-entity.coop-players", true);
+        islandLastEntityTypes = Fast2EnumsArray.fromList(cfg.getStringList("entities.island-last-entity.entities"),
+                EntityType.class, SpawnCause.class);
+        islandLastEntityMessageCooldown = Math.max(0, cfg.getLong("entities.island-last-entity.message-cooldown", 3)) * 1000L;
         multiplyDrops = cfg.getBoolean("entities.multiply-drops", true);
         multiplyExp = cfg.getBoolean("entities.multiply-exp", true);
         multiplyArmadilloScutes = cfg.getBoolean("entities.multiply-armadillo-scutes", true);
