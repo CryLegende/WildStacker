@@ -12,10 +12,15 @@ import com.bgsoftware.wildstacker.api.events.SpawnerStackedEntitySpawnEvent;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
 import com.bgsoftware.wildstacker.handlers.SettingsHandler;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
+import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -92,10 +97,31 @@ public final class SuperiorSkyblockHook {
             this.plugin = plugin;
         }
 
+        // Last player who hit each stacked entity: fire, lava, falls and other damage without a player
+        // as source are blamed on him for a few seconds (Fire Aspect, Flame, knockback into lava...).
+        private final Map<UUID, LastHit> lastHits = new ConcurrentHashMap<>();
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        public void onEntityDamage(EntityDamageByEntityEvent e) {
+            SettingsHandler settings = plugin.getSettings();
+            if (!settings.islandLastEntityEnabled || settings.islandLastEntityIndirectDamage <= 0 ||
+                    !EntityUtils.isStackable(e.getEntity()))
+                return;
+
+            Entity source = EntityUtils.getDamagerFromEvent(e, true, false);
+            if (!(source instanceof Player))
+                return;
+
+            long now = System.currentTimeMillis();
+            lastHits.put(e.getEntity().getUniqueId(), new LastHit(source.getUniqueId(), now));
+            if (lastHits.size() > 4096)
+                lastHits.values().removeIf(hit -> now - hit.time > settings.islandLastEntityIndirectDamage);
+        }
+
         @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
         public void onEntityUnstack(EntityUnstackEvent e) {
             SettingsHandler settings = plugin.getSettings();
-            if (!settings.islandLastEntityEnabled || !(e.getUnstackSource() instanceof Player))
+            if (!settings.islandLastEntityEnabled)
                 return;
 
             StackedEntity stackedEntity = e.getEntity();
@@ -103,12 +129,18 @@ public final class SuperiorSkyblockHook {
             if (e.getAmount() < stackAmount || !GeneralUtils.contains(settings.islandLastEntityTypes, stackedEntity))
                 return;
 
-            Island island = SuperiorSkyblockAPI.getIslandAt(stackedEntity.getLivingEntity().getLocation());
+            LivingEntity livingEntity = stackedEntity.getLivingEntity();
+            boolean indirect = !(e.getUnstackSource() instanceof Player);
+            UUID playerId = indirect ? getRecentAttacker(livingEntity, settings.islandLastEntityIndirectDamage) :
+                    e.getUnstackSource().getUniqueId();
+            if (playerId == null)
+                return;
+
+            Island island = SuperiorSkyblockAPI.getIslandAt(livingEntity.getLocation());
             if (island == null)
                 return;
 
-            Player player = (Player) e.getUnstackSource();
-            SuperiorPlayer superiorPlayer = SuperiorSkyblockAPI.getPlayer(player);
+            SuperiorPlayer superiorPlayer = SuperiorSkyblockAPI.getPlayer(playerId);
             if (superiorPlayer == null || superiorPlayer.hasBypassModeEnabled() || island.isMember(superiorPlayer) ||
                     (settings.islandLastEntityCoop && island.isCoop(superiorPlayer)))
                 return;
@@ -118,8 +150,19 @@ public final class SuperiorSkyblockHook {
             } else {
                 // Cancelling leaves the entity alive with no damage and no death event.
                 e.setCancelled(true);
-                sendMessage(player, settings.islandLastEntityMessageCooldown);
+                if (indirect)
+                    livingEntity.setFireTicks(0);
+                Player player = Bukkit.getPlayer(playerId);
+                if (player != null)
+                    sendMessage(player, settings.islandLastEntityMessageCooldown);
             }
+        }
+
+        private UUID getRecentAttacker(LivingEntity livingEntity, long memory) {
+            if (memory <= 0)
+                return null;
+            LastHit lastHit = lastHits.get(livingEntity.getUniqueId());
+            return lastHit == null || System.currentTimeMillis() - lastHit.time > memory ? null : lastHit.player;
         }
 
         private void sendMessage(Player player, long cooldown) {
@@ -136,6 +179,18 @@ public final class SuperiorSkyblockHook {
                 lastMessages.values().removeIf(time -> now - time > Math.max(cooldown, 1000L));
 
             ActionBar.send(player, message);
+        }
+
+    }
+
+    private static final class LastHit {
+
+        private final UUID player;
+        private final long time;
+
+        LastHit(UUID player, long time) {
+            this.player = player;
+            this.time = time;
         }
 
     }

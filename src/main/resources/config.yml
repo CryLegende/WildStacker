@@ -474,7 +474,8 @@ entities:
   # Players that are not part of an island cannot kill the last entity of a stack on it.
   # They can still kill the rest of the stack, so the next entities of a spawner keep stacking into it.
   # Island members can kill everything, and so can players in bypass mode of SuperiorSkyblock.
-  # Other damage sources (fall, void, lava, pets...) are not affected.
+  # Pets and projectiles count as their owner. Damage without a player as source (fire, lava, fall, void...)
+  # counts as the last player who hit the entity during indirect-damage seconds, and as nobody after.
   # Requires SuperiorSkyblock2.
   island-last-entity:
     # Should the last entity of a stack be protected from players outside the island?
@@ -489,6 +490,9 @@ entities:
       - SPAWNER
     # Seconds between two ISLAND_LAST_ENTITY messages sent to the same player (0 sends one on every hit).
     message-cooldown: 3
+    # Seconds during which fire, lava, falls and other damage without a player as source still count
+    # as the last player who hit the entity (Fire Aspect burns 8 seconds). 0 to only check direct hits.
+    indirect-damage: 10
 
   # Should drops get calculated in relation to the amount of mobs that died?
   multiply-drops: true

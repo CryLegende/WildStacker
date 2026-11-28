@@ -101,7 +101,7 @@ public final class SettingsHandler {
             entitiesClearEquipment, spawnCorpses, entitiesOneShotEnabled, storeEntities, superiorSkyblockHook,
             multiplyDrops, multiplyExp, multiplyArmadilloScutes, multiplyChickenEggs, multiplySnifferSeeds,
             multiplyTurtleScutes, spreadDamage, entitiesFillVehicles, islandLastEntityEnabled, islandLastEntityCoop;
-    public final long entitiesStackInterval, islandLastEntityMessageCooldown;
+    public final long entitiesStackInterval, islandLastEntityMessageCooldown, islandLastEntityIndirectDamage;
     public final String entitiesCustomName, entitiesNamesToggleCommand;
     public final NameBuilder<StackedEntity> entitiesNameBuilder;
     public final Sound entitiesExpPickupSound;
@@ -321,6 +321,7 @@ public final class SettingsHandler {
         islandLastEntityTypes = Fast2EnumsArray.fromList(cfg.getStringList("entities.island-last-entity.entities"),
                 EntityType.class, SpawnCause.class);
         islandLastEntityMessageCooldown = Math.max(0, cfg.getLong("entities.island-last-entity.message-cooldown", 3)) * 1000L;
+        islandLastEntityIndirectDamage = Math.max(0, cfg.getLong("entities.island-last-entity.indirect-damage", 10)) * 1000L;
         multiplyDrops = cfg.getBoolean("entities.multiply-drops", true);
         multiplyExp = cfg.getBoolean("entities.multiply-exp", true);
         multiplyArmadilloScutes = cfg.getBoolean("entities.multiply-armadillo-scutes", true);
