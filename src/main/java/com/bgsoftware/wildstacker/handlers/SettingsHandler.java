@@ -138,7 +138,9 @@ public final class SettingsHandler {
     //Barrels settings
     public final boolean barrelsStackingEnabled, barrelsParticlesEnabled, chunkMergeBarrels, explosionsBreakBarrelStack,
             barrelsToggleCommand, barrelsPlaceInventory, forceCauldron, barrelsAutoPickup, dropStackedItem, barrelsShiftPlaceStack;
-    public final int barrelsChunkLimit, barrelsDisplayDistance;
+    public final int barrelsChunkLimit, barrelsDisplayDistance, barrelsAimDistance;
+    public final String barrelsAimName;
+    public final NameBuilder<StackedBarrel> barrelsAimNameBuilder;
     public final HologramStyle hologramStyle;
     public final String barrelsCustomName, barrelsToggleCommandSyntax, barrelsPlaceInventoryTitle, barrelsRequiredPermission;
     public final NameBuilder<StackedBarrel> barrelsNameBuilder;
@@ -533,6 +535,14 @@ public final class SettingsHandler {
         whitelistedBarrels = FastEnumArray.fromList(cfg.getStringList("barrels.whitelist"), Material.class);
         barrelsChunkLimit = cfg.getInt("barrels.chunk-limit", 0);
         barrelsDisplayDistance = Math.max(1, cfg.getInt("barrels.display-distance", 32));
+        barrelsAimName = ChatColor.translateAlternateColorCodes('&', cfg.getString("barrels.aim-name", ""));
+        //noinspection unchecked
+        barrelsAimNameBuilder = new NameBuilder<>(barrelsAimName,
+                new NamePlaceholder<>("{0}", stackedBarrel -> stackedBarrel.getStackAmount() + ""),
+                new NamePlaceholder<>("{1}", stackedBarrel -> ((WStackedBarrel) stackedBarrel).getCachedDisplayName()),
+                new NamePlaceholder<>("{2}", stackedBarrel -> ((WStackedBarrel) stackedBarrel).getCachedDisplayName().toUpperCase())
+        );
+        barrelsAimDistance = Math.max(1, cfg.getInt("barrels.aim-distance", 6));
 
         hologramStyle = new HologramStyle(parseArgb(cfg.getString("holograms.background", "#00000000")),
                 cfg.getBoolean("holograms.shadow", true), cfg.getBoolean("holograms.see-through", false),

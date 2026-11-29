@@ -94,13 +94,31 @@ public interface NMSEntities {
     }
 
     /**
-     * Create a stack hologram that only exists on the clients (it also implements {@link PacketDisplay}).
+     * Create a stack hologram that only exists on the clients (it also implements {@link PacketDisplay}),
+     * shown to the players that have its chunk.
      *
      * @param location Where the hologram stood as an armor stand (its name tag is drawn 0.5 above).
+     * @param maxWidth Widest the text may be, in blocks: a longer text is drawn smaller (0 = any width).
      * @return The hologram, or null if this server version has none (an armor stand is used then).
      */
     @Nullable
-    default Hologram createPacketHologram(Location location, HologramStyle style) {
+    default Hologram createPacketHologram(Location location, HologramStyle style, float maxWidth) {
+        return null;
+    }
+
+    /**
+     * The block under the crosshair of a player standing at location, up to distance blocks away, or null.
+     */
+    @Nullable
+    default org.bukkit.block.Block getAimedBlock(Player player, Location location, int distance) {
+        return null;
+    }
+
+    /**
+     * Same, shown to one player only.
+     */
+    @Nullable
+    default Hologram createPlayerHologram(Location location, HologramStyle style, Player owner) {
         return null;
     }
 

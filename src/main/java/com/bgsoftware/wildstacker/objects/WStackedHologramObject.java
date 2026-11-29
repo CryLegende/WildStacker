@@ -56,9 +56,17 @@ public abstract class WStackedHologramObject<T> extends WStackedObject<T> {
             ((PacketDisplay) hologram).hide(player);
     }
 
+    /**
+     * Widest the client-side hologram may be, in blocks (0 = any width).
+     */
+    protected float getHologramMaxWidth() {
+        return 0F;
+    }
+
     private Hologram newHologram() {
         Location location = getLocation().add(0.5, 1, 0.5);
-        Hologram packetHologram = plugin.getNMSEntities().createPacketHologram(location, plugin.getSettings().hologramStyle);
+        Hologram packetHologram = plugin.getNMSEntities().createPacketHologram(location, plugin.getSettings().hologramStyle,
+                getHologramMaxWidth());
         return packetHologram != null ? packetHologram : plugin.getNMSHolograms().createHologram(location);
     }
 

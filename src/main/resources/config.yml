@@ -865,7 +865,17 @@ barrels:
   # {0} represents stack amount
   # {1} represents barrel type
   # {2} represents barrel type in upper case
-  custom-name: '&6x{0} &f&o{1}'
+  # On 26.3 servers it is shrunk to the width of the cauldron, so side by side barrels never overlap. Rows of
+  # barrels still hide each other's holograms when seen from the side: use aim-name instead.
+  custom-name: ''
+
+  # 26.3 servers: hologram shown only to the player aiming at the barrel (same placeholders), above custom-name
+  # if there is one. Only one at a time per player, so nothing overlaps.
+  # If you don't want it, use "aim-name: ''"
+  aim-name: '&6x{0} &f{1}'
+
+  # How far a player may aim at a barrel to see its aim-name, in blocks.
+  aim-distance: 6
 
   # Blacklisted barrels are barrels that won't get stacked.
   # Material list: https://bg-software.com/materials/

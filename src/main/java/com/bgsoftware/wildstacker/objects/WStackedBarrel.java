@@ -7,6 +7,7 @@ import com.bgsoftware.wildstacker.api.enums.StackResult;
 import com.bgsoftware.wildstacker.api.enums.UnstackResult;
 import com.bgsoftware.wildstacker.api.objects.StackedBarrel;
 import com.bgsoftware.wildstacker.api.objects.StackedObject;
+import com.bgsoftware.wildstacker.listeners.BarrelAimListener;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
 import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.events.EventsCaller;
@@ -131,6 +132,14 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
         }
     }
 
+    // A cauldron is one block wide: its hologram never gets wider, so neighbours never overlap.
+    private static final float HOLOGRAM_MAX_WIDTH = 0.9F;
+
+    @Override
+    protected float getHologramMaxWidth() {
+        return HOLOGRAM_MAX_WIDTH;
+    }
+
     @Override
     public ArmorStand getDisplayBlock() {
         return blockDisplay;
@@ -231,6 +240,7 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
 
         removeHologram();
         removeDisplayBlock();
+        BarrelAimListener.forget(this);
 
         List<HumanEntity> viewers = new ArrayList<>();
         linkedInventories.forEach(i -> viewers.addAll(i.getViewers()));
@@ -246,6 +256,9 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
             Executor.sync(this::updateName);
             return;
         }
+
+        if (getStackAmount() > 0)
+            BarrelAimListener.refresh(this);
 
         String customName = plugin.getSettings().barrelsCustomName;
 
