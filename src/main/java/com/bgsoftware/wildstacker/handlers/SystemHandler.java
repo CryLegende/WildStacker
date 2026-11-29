@@ -764,6 +764,7 @@ public final class SystemHandler implements SystemManager {
         boolean isEntitiesLoad = (loadStage & ENTITIES_STAGE) != 0;
 
         boolean atLeast18 = ServerVersion.isAtLeast(ServerVersion.v1_8);
+        boolean barrelPacketDisplay = plugin.getNMSEntities().hasBarrelPacketDisplay();
 
         if (isChunkLoad) {
             loadSpawners(chunk);
@@ -779,13 +780,20 @@ public final class SystemHandler implements SystemManager {
                 if (customName != null && customName.length() > 256)
                     plugin.getNMSEntities().setCustomName(entity, customName.substring(0, 256));
 
-                // Remove display blocks of invalid barrels
-                if (atLeast18 && entity instanceof ArmorStand && customName != null &&
-                        customName.equals("BlockDisplay") && !isStackedBarrel(entity.getLocation().getBlock())) {
-                    Block block = entity.getLocation().getBlock();
-                    if (block.getType() == Material.CAULDRON)
-                        block.setType(Material.AIR);
-                    entity.remove();
+                if (atLeast18 && entity instanceof ArmorStand && customName != null && customName.equals("BlockDisplay")) {
+                    if (barrelPacketDisplay) {
+                        // Barrel blocks are client-side: every armor stand display is a leftover saved with
+                        // its chunk (one of them stayed in the air after its barrel was broken). Only the
+                        // entity goes; the cauldron is left alone, since a barrel of this chunk may not be
+                        // registered yet when its entities load.
+                        entity.remove();
+                    } else if (!isStackedBarrel(entity.getLocation().getBlock())) {
+                        // Remove display blocks of invalid barrels
+                        Block block = entity.getLocation().getBlock();
+                        if (block.getType() == Material.CAULDRON)
+                            block.setType(Material.AIR);
+                        entity.remove();
+                    }
                 }
 
                 if (EntityUtils.isStackable(entity)) {

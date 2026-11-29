@@ -10,6 +10,7 @@ import com.bgsoftware.wildstacker.api.objects.StackedObject;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
 import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.events.EventsCaller;
+import com.bgsoftware.wildstacker.utils.holograms.PacketDisplay;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
 import com.bgsoftware.wildstacker.utils.particles.ParticleWrapper;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
@@ -23,6 +24,7 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -38,6 +40,10 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
 
     private final ItemStack barrelItem;
     private ArmorStand blockDisplay;
+    // Client-side block, on server versions that have one (no server entity then). One per barrel, so its
+    // entity id never changes and sending it again replaces it on the client. Guarded by this.
+    private PacketDisplay packetDisplay;
+    private boolean packetDisplayShown = false;
 
     public WStackedBarrel(Block block, ItemStack itemStack) {
         this(block, itemStack, 1);
@@ -73,13 +79,24 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
     }
 
     @Override
-    public void createDisplayBlock() {
+    public synchronized void createDisplayBlock() {
         Location location = getLocation();
 
         removeDisplayBlock();
 
         if (location.getBlock().getType() != Material.CAULDRON)
             return;
+
+        if (this.packetDisplay == null)
+            this.packetDisplay = plugin.getNMSEntities().createBarrelDisplay(location, barrelItem,
+                    plugin.getSettings().barrelsDisplayDistance);
+
+        if (this.packetDisplay != null) {
+            this.packetDisplayShown = true;
+            // Players that already have the chunk. The others get it with the chunk (PaperChunksHook).
+            this.packetDisplay.showToViewers();
+            return;
+        }
 
         this.blockDisplay = plugin.getNMSEntities().createEntity(location.add(0.5, 0, 0.5),
                 ArmorStand.class, SpawnCause.CUSTOM, entity -> {
@@ -95,7 +112,12 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
     }
 
     @Override
-    public void removeDisplayBlock() {
+    public synchronized void removeDisplayBlock() {
+        if (this.packetDisplayShown) {
+            this.packetDisplayShown = false;
+            this.packetDisplay.hideFromViewers();
+        }
+
         ArmorStand blockDisplay = this.blockDisplay;
         if (blockDisplay == null)
             return;
@@ -112,6 +134,22 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
     @Override
     public ArmorStand getDisplayBlock() {
         return blockDisplay;
+    }
+
+    /**
+     * Send the client-side block to a player that just received this barrel's chunk.
+     */
+    public synchronized void showDisplayBlock(Player player) {
+        if (this.packetDisplayShown)
+            this.packetDisplay.show(player);
+    }
+
+    /**
+     * Remove the client-side block from a player whose client dropped this barrel's chunk.
+     */
+    public synchronized void hideDisplayBlock(Player player) {
+        if (this.packetDisplayShown)
+            this.packetDisplay.hide(player);
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.bgsoftware.wildstacker.api.enums.SpawnCause;
 import com.bgsoftware.wildstacker.api.enums.StackCheckResult;
 import com.bgsoftware.wildstacker.api.objects.StackedItem;
 import com.bgsoftware.wildstacker.nms.entity.IEntityWrapper;
+import com.bgsoftware.wildstacker.utils.holograms.PacketDisplay;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
 import org.bukkit.Location;
 import org.bukkit.entity.Animals;
@@ -68,6 +69,27 @@ public interface NMSEntities {
     boolean doesStriderHaveSaddle(Entity strider);
 
     void removeStriderSaddle(Entity strider);
+
+    /**
+     * Create the client-side block shown inside a barrel's cauldron.
+     *
+     * @param blockLocation The location of the cauldron block.
+     * @param barrelItem    The item of the barrel.
+     * @param viewDistance  How far players see it, in blocks.
+     * @return The display, or null if this server version has no client-side display (an armor stand is used then).
+     */
+    @Nullable
+    default PacketDisplay createBarrelDisplay(Location blockLocation, ItemStack barrelItem, int viewDistance) {
+        return null;
+    }
+
+    /**
+     * Whether {@link #createBarrelDisplay} gives client-side displays. Armor stands of older versions are then
+     * leftovers and get removed when their chunk loads.
+     */
+    default boolean hasBarrelPacketDisplay() {
+        return false;
+    }
 
     default Optional<ItemStack> getBodyItem(Entity entity) {
         // Implemented only in 1.21.6+ for Happy Ghasts

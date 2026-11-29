@@ -2,7 +2,9 @@ package com.bgsoftware.wildstacker.nms.v26_3;
 
 import com.bgsoftware.common.reflection.ReflectMethod;
 import com.bgsoftware.wildstacker.api.enums.StackCheckResult;
+import com.bgsoftware.wildstacker.nms.v26_3.hologram.PacketItemDisplay;
 import com.bgsoftware.wildstacker.utils.entity.StackCheck;
+import com.bgsoftware.wildstacker.utils.holograms.PacketDisplay;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
 import com.bgsoftware.wildstacker.utils.pair.Pair;
 import com.mojang.logging.LogUtils;
@@ -80,6 +82,16 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_3.Abstra
             Entity.class, "addAdditionalSaveData", ValueOutput.class);
 
     private static final Logger LOGGER = LogUtils.getLogger();
+
+    @Override
+    public PacketDisplay createBarrelDisplay(Location blockLocation, org.bukkit.inventory.ItemStack barrelItem, int viewDistance) {
+        return new PacketItemDisplay(blockLocation, barrelItem, viewDistance);
+    }
+
+    @Override
+    public boolean hasBarrelPacketDisplay() {
+        return true;
+    }
 
     @Override
     protected Entity createEntity(CraftWorld craftWorld, Location location, Class<? extends org.bukkit.entity.Entity> entityType) {
