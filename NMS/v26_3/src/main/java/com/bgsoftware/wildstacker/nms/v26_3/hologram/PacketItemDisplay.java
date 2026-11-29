@@ -9,24 +9,18 @@ import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.Vec3;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.CraftWorld;
-import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.craftbukkit.inventory.CraftItemStack;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 
 /**
@@ -90,49 +84,22 @@ public final class PacketItemDisplay implements PacketDisplay {
 
     @Override
     public void show(Player player) {
-        send(player, spawnPacket);
+        ChunkViewers.send(player, spawnPacket);
     }
 
     @Override
     public void hide(Player player) {
-        send(player, removePacket);
+        ChunkViewers.send(player, removePacket);
     }
 
     @Override
     public void showToViewers() {
-        for (Player player : getViewers())
-            send(player, spawnPacket);
+        ChunkViewers.send(world, chunkX, chunkZ, spawnPacket);
     }
 
     @Override
     public void hideFromViewers() {
-        for (Player player : getViewers())
-            send(player, removePacket);
-    }
-
-    private Collection<Player> getViewers() {
-        try {
-            return world.getPlayersSeeingChunk(chunkX, chunkZ);
-        } catch (RuntimeException error) {
-            // The chunk's player list changed on another thread while being read: players close enough instead.
-            // One that does not have the chunk yet gets the display again with it (same id, so it replaces it).
-            List<Player> players = new ArrayList<>();
-            int range = Bukkit.getViewDistance() + 1;
-            for (Player player : new ArrayList<>(world.getPlayers())) {
-                Location location = player.getLocation();
-                if (Math.abs((location.getBlockX() >> 4) - chunkX) <= range &&
-                        Math.abs((location.getBlockZ() >> 4) - chunkZ) <= range)
-                    players.add(player);
-            }
-            return players;
-        }
-    }
-
-    private static void send(Player player, Packet<?> packet) {
-        ServerPlayer serverPlayer = ((CraftPlayer) player).getHandle();
-        ServerGamePacketListenerImpl connection = serverPlayer.connection;
-        if (connection != null)
-            connection.send(packet);
+        ChunkViewers.send(world, chunkX, chunkZ, removePacket);
     }
 
 }

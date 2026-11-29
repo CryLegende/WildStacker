@@ -2,9 +2,12 @@ package com.bgsoftware.wildstacker.hooks;
 
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.objects.StackedBarrel;
+import com.bgsoftware.wildstacker.api.objects.StackedSpawner;
 import com.bgsoftware.wildstacker.objects.WStackedBarrel;
+import com.bgsoftware.wildstacker.objects.WStackedSpawner;
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
 import io.papermc.paper.event.packet.PlayerChunkUnloadEvent;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -35,24 +38,43 @@ public class PaperChunksHook implements Listener {
         plugin.getSystemManager().handleChunkUnload(e.getChunk(), ENTITIES_STAGE, e.getEntities());
     }
 
-    // Client-side barrel blocks follow the chunks the client has: sent with the chunk, removed when the client drops it.
+    // Client-side barrel blocks and stack holograms follow the chunks the client has: sent with the chunk,
+    // removed when the client drops it.
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChunkLoad(PlayerChunkLoadEvent e) {
-        if (!plugin.getSettings().barrelsStackingEnabled)
-            return;
+        Player player = e.getPlayer();
+        int chunkX = e.getChunk().getX(), chunkZ = e.getChunk().getZ();
 
-        for (StackedBarrel stackedBarrel : plugin.getSystemManager().getStackedBarrels(e.getWorld(), e.getChunk().getX(), e.getChunk().getZ()))
-            ((WStackedBarrel) stackedBarrel).showDisplayBlock(e.getPlayer());
+        if (plugin.getSettings().barrelsStackingEnabled) {
+            for (StackedBarrel stackedBarrel : plugin.getSystemManager().getStackedBarrels(e.getWorld(), chunkX, chunkZ)) {
+                ((WStackedBarrel) stackedBarrel).showDisplayBlock(player);
+                ((WStackedBarrel) stackedBarrel).showHologram(player);
+            }
+        }
+
+        if (plugin.getSettings().spawnersStackingEnabled) {
+            for (StackedSpawner stackedSpawner : plugin.getSystemManager().getStackedSpawners(e.getWorld(), chunkX, chunkZ))
+                ((WStackedSpawner) stackedSpawner).showHologram(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChunkUnload(PlayerChunkUnloadEvent e) {
-        if (!plugin.getSettings().barrelsStackingEnabled)
-            return;
+        Player player = e.getPlayer();
+        int chunkX = e.getChunk().getX(), chunkZ = e.getChunk().getZ();
 
-        for (StackedBarrel stackedBarrel : plugin.getSystemManager().getStackedBarrels(e.getWorld(), e.getChunk().getX(), e.getChunk().getZ()))
-            ((WStackedBarrel) stackedBarrel).hideDisplayBlock(e.getPlayer());
+        if (plugin.getSettings().barrelsStackingEnabled) {
+            for (StackedBarrel stackedBarrel : plugin.getSystemManager().getStackedBarrels(e.getWorld(), chunkX, chunkZ)) {
+                ((WStackedBarrel) stackedBarrel).hideDisplayBlock(player);
+                ((WStackedBarrel) stackedBarrel).hideHologram(player);
+            }
+        }
+
+        if (plugin.getSettings().spawnersStackingEnabled) {
+            for (StackedSpawner stackedSpawner : plugin.getSystemManager().getStackedSpawners(e.getWorld(), chunkX, chunkZ))
+                ((WStackedSpawner) stackedSpawner).hideHologram(player);
+        }
     }
 
 }

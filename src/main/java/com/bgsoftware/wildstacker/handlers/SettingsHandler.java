@@ -25,6 +25,7 @@ import com.bgsoftware.wildstacker.utils.data.structures.FastEnumArray;
 import com.bgsoftware.wildstacker.utils.data.structures.FastEnumMap;
 import com.bgsoftware.wildstacker.utils.entity.StackCheck;
 import com.bgsoftware.wildstacker.utils.files.FileUtils;
+import com.bgsoftware.wildstacker.utils.holograms.HologramStyle;
 import com.bgsoftware.wildstacker.utils.items.ItemBuilder;
 import com.bgsoftware.wildstacker.utils.names.NameBuilder;
 import com.bgsoftware.wildstacker.utils.names.NamePlaceholder;
@@ -138,6 +139,7 @@ public final class SettingsHandler {
     public final boolean barrelsStackingEnabled, barrelsParticlesEnabled, chunkMergeBarrels, explosionsBreakBarrelStack,
             barrelsToggleCommand, barrelsPlaceInventory, forceCauldron, barrelsAutoPickup, dropStackedItem, barrelsShiftPlaceStack;
     public final int barrelsChunkLimit, barrelsDisplayDistance;
+    public final HologramStyle hologramStyle;
     public final String barrelsCustomName, barrelsToggleCommandSyntax, barrelsPlaceInventoryTitle, barrelsRequiredPermission;
     public final NameBuilder<StackedBarrel> barrelsNameBuilder;
     public final List<String> barrelsDisabledWorlds;
@@ -531,6 +533,11 @@ public final class SettingsHandler {
         whitelistedBarrels = FastEnumArray.fromList(cfg.getStringList("barrels.whitelist"), Material.class);
         barrelsChunkLimit = cfg.getInt("barrels.chunk-limit", 0);
         barrelsDisplayDistance = Math.max(1, cfg.getInt("barrels.display-distance", 32));
+
+        hologramStyle = new HologramStyle(parseArgb(cfg.getString("holograms.background", "#00000000")),
+                cfg.getBoolean("holograms.shadow", true), cfg.getBoolean("holograms.see-through", false),
+                cfg.getString("holograms.billboard", "VERTICAL").toUpperCase(Locale.ENGLISH),
+                Math.max(1, cfg.getInt("holograms.view-distance", 32)));
         explosionsBreakBarrelStack = cfg.getBoolean("barrels.explosions-break-stack", true);
         barrelsToggleCommand = cfg.getBoolean("barrels.toggle-command.enabled", false);
         barrelsToggleCommandSyntax = cfg.getString("barrels.toggle-command.command", "stacker toggle");
@@ -783,6 +790,22 @@ public final class SettingsHandler {
         if (cfg.contains("entities.scute-multiply")) {
             cfg.set("entities.multiply-turtle-scutes", cfg.getBoolean("entities.scute-multiply"));
         }
+    }
+
+    /**
+     * "#AARRGGBB" or "#RRGGBB" (opaque). A wrong value gives no background.
+     */
+    private static int parseArgb(String value) {
+        String hex = value == null ? "" : value.trim().replace("#", "");
+        try {
+            if (hex.length() == 6)
+                return 0xFF000000 | Integer.parseInt(hex, 16);
+            if (hex.length() == 8)
+                return (int) Long.parseLong(hex, 16);
+        } catch (NumberFormatException ignored) {
+        }
+        WildStackerPlugin.log("holograms.background: '" + value + "' is not a colour like #00000000, using no background.");
+        return 0;
     }
 
 }

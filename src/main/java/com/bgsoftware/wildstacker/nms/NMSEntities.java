@@ -4,6 +4,8 @@ import com.bgsoftware.wildstacker.api.enums.SpawnCause;
 import com.bgsoftware.wildstacker.api.enums.StackCheckResult;
 import com.bgsoftware.wildstacker.api.objects.StackedItem;
 import com.bgsoftware.wildstacker.nms.entity.IEntityWrapper;
+import com.bgsoftware.wildstacker.utils.holograms.Hologram;
+import com.bgsoftware.wildstacker.utils.holograms.HologramStyle;
 import com.bgsoftware.wildstacker.utils.holograms.PacketDisplay;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
 import org.bukkit.Location;
@@ -89,6 +91,17 @@ public interface NMSEntities {
      */
     default boolean hasBarrelPacketDisplay() {
         return false;
+    }
+
+    /**
+     * Create a stack hologram that only exists on the clients (it also implements {@link PacketDisplay}).
+     *
+     * @param location Where the hologram stood as an armor stand (its name tag is drawn 0.5 above).
+     * @return The hologram, or null if this server version has none (an armor stand is used then).
+     */
+    @Nullable
+    default Hologram createPacketHologram(Location location, HologramStyle style) {
+        return null;
     }
 
     default Optional<ItemStack> getBodyItem(Entity entity) {

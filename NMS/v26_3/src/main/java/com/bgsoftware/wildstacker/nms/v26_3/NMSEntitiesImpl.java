@@ -94,6 +94,12 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_3.Abstra
     }
 
     @Override
+    public com.bgsoftware.wildstacker.utils.holograms.Hologram createPacketHologram(Location location,
+                                                                                   com.bgsoftware.wildstacker.utils.holograms.HologramStyle style) {
+        return new com.bgsoftware.wildstacker.nms.v26_3.hologram.PacketHologram(location, style);
+    }
+
+    @Override
     protected Entity createEntity(CraftWorld craftWorld, Location location, Class<? extends org.bukkit.entity.Entity> entityType) {
         return ((CraftEntity) craftWorld.createEntity(location, entityType)).getHandle();
     }

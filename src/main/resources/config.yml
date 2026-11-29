@@ -943,6 +943,20 @@ barrels:
   # is holding will be placed instead of only 1.
   shift-place-stack: false
 
+# Look of the stack holograms (spawners and barrels) on 26.3 servers, where they only exist on the
+# players' clients (no server entity).
+holograms:
+  # Background colour behind the text, #AARRGGBB ('#00000000' = none).
+  background: '#00000000'
+  # Shadow under the letters.
+  shadow: true
+  # Should the text show through blocks?
+  see-through: false
+  # FIXED (never turns), VERTICAL (turns to face the player, stays upright), HORIZONTAL or CENTER.
+  billboard: VERTICAL
+  # How far players see the holograms, in blocks.
+  view-distance: 32
+
 # Here you can configurable all features related to stacked buckets
 buckets:
   # Should buckets get stacked on the server?
