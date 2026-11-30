@@ -110,7 +110,7 @@ public final class EntitiesListener implements Listener {
     private final FutureEntityTracker<Integer> bucketEntityTracker = new FutureEntityTracker<>();
     private final WildStackerPlugin plugin;
 
-    private boolean duplicateCow = false;
+    private final ThreadLocal<Boolean> duplicateCow = ThreadLocal.withInitial(() -> false); // SkyHand: set and read in the same event chain, which can run on several region threads at once
 
     public EntitiesListener(WildStackerPlugin plugin) {
         this.plugin = plugin;
@@ -225,8 +225,8 @@ public final class EntitiesListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntitySpawn(CreatureSpawnEvent e) {
-        if (duplicateCow && e.getEntityType() == EntityType.COW) {
-            duplicateCow = false;
+        if (duplicateCow.get() && e.getEntityType() == EntityType.COW) {
+            duplicateCow.set(false);
             e.setCancelled(true);
             e.getEntity().getWorld().spawnEntity(e.getLocation(), EntityType.COW);
             return;
@@ -902,7 +902,7 @@ public final class EntitiesListener implements Listener {
                 if (stackedEntity.getStackAmount() > 1) {
                     stackedEntity.spawnDuplicate(stackedEntity.getStackAmount() - 1, SpawnCause.SHEARED);
                 }
-                duplicateCow = true;
+                duplicateCow.set(true);
             } else {
                 int mushroomAmount = 5 * (stackedEntity.getStackAmount() - 1);
                 ItemStack mushroomItem = new ItemStack(Material.RED_MUSHROOM, mushroomAmount);

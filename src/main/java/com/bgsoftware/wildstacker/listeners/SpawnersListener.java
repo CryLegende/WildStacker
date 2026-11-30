@@ -79,11 +79,11 @@ public final class SpawnersListener implements Listener {
 
     private final Set<UUID> inventoryTweaksToggleCommandPlayers = new HashSet<>();
     private final Set<UUID> alreadySpawnersPlacedPlayers = new HashSet<>();
-    private final Map<Entity, UUID> explodableSources = new WeakHashMap<>();
+    private final Map<Entity, UUID> explodableSources = java.util.Collections.synchronizedMap(new WeakHashMap<>()); // SkyHand: creeper events run on region threads
     private final Set<Location> paperPreSpawnChecked = java.util.concurrent.ConcurrentHashMap.newKeySet(); // SkyHand: spawners can tick on region threads
 
     private final WildStackerPlugin plugin;
-    private boolean listenToSpawnEvent = true;
+    private final ThreadLocal<Boolean> listenToSpawnEvent = ThreadLocal.withInitial(() -> true); // SkyHand: spawners tick on region threads
 
     public SpawnersListener(WildStackerPlugin plugin) {
         this.plugin = plugin;
@@ -442,7 +442,7 @@ public final class SpawnersListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onSpawnerSpawn(SpawnerSpawnEvent e) {
-        if (!listenToSpawnEvent || !(e.getEntity() instanceof LivingEntity))
+        if (!listenToSpawnEvent.get() || !(e.getEntity() instanceof LivingEntity))
             return;
 
         if (e.getSpawner() == null) {
@@ -543,7 +543,7 @@ public final class SpawnersListener implements Listener {
         int leftEntities = amountToSpawn - limit;
 
         try {
-            listenToSpawnEvent = false;
+            listenToSpawnEvent.set(false);
 
             for (Location toSpawn : locationsToSpawn) {
                 if (leftEntities <= 0)
@@ -563,7 +563,7 @@ public final class SpawnersListener implements Listener {
                 leftEntities -= limit;
             }
         } finally {
-            listenToSpawnEvent = true;
+            listenToSpawnEvent.set(true);
         }
     }
 
