@@ -82,9 +82,10 @@ import java.util.stream.Collectors;
 @SuppressWarnings("unused")
 public final class EntitiesListener implements Listener {
 
-    private final static Map<Location, Integer[]> beesAmount = new HashMap<>();
-    private final static Map<Location, Integer> turtleEggsAmounts = new HashMap<>();
-    private final static Map<Location, Integer> copperGolemStateAmounts = new HashMap<>();
+    // SkyHand: entity events fire on several region threads at once (DivineMC regionized ticking)
+    private final static Map<Location, Integer[]> beesAmount = java.util.Collections.synchronizedMap(new HashMap<>());
+    private final static Map<Location, Integer> turtleEggsAmounts = java.util.Collections.synchronizedMap(new HashMap<>());
+    private final static Map<Location, Integer> copperGolemStateAmounts = java.util.Collections.synchronizedMap(new HashMap<>());
     private final static Material TURTLE_EGG = Materials.getMaterialOrNull("TURTLE_EGG");
     @Nullable
     private final static Material COD_BUCKET = Materials.getMaterialOrNull("COD_BUCKET");

@@ -80,7 +80,7 @@ public final class SpawnersListener implements Listener {
     private final Set<UUID> inventoryTweaksToggleCommandPlayers = new HashSet<>();
     private final Set<UUID> alreadySpawnersPlacedPlayers = new HashSet<>();
     private final Map<Entity, UUID> explodableSources = new WeakHashMap<>();
-    private final Set<Location> paperPreSpawnChecked = new HashSet<>();
+    private final Set<Location> paperPreSpawnChecked = java.util.concurrent.ConcurrentHashMap.newKeySet(); // SkyHand: spawners can tick on region threads
 
     private final WildStackerPlugin plugin;
     private boolean listenToSpawnEvent = true;

@@ -37,7 +37,9 @@ public class EntityDeathListener implements Listener {
     private static final Map<EntityDamageEvent.DamageModifier, ? extends Function<? super Double, Double>> damageModifiersFunctions =
             Maps.newEnumMap(ImmutableMap.of(EntityDamageEvent.DamageModifier.BASE, Functions.constant(-0.0D)));
 
-    private final Map<EntityDamageEvent, EntityDamageData> damageResults = new IdentityHashMap<>();
+    // SkyHand: damage events fire on several region threads at once (DivineMC regionized ticking): a plain
+    // IdentityHashMap got corrupted and its put/remove looped forever, freezing the server.
+    private final Map<EntityDamageEvent, EntityDamageData> damageResults = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
 
     private final WildStackerPlugin plugin;
 
