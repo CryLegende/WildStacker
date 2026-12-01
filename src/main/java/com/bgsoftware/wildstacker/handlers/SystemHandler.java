@@ -374,8 +374,12 @@ public final class SystemHandler implements SystemManager {
             return;
         }
 
-        Set<StackedObject> savedObjects = new HashSet<>(dataHandler.OBJECTS_TO_SAVE);
-        dataHandler.OBJECTS_TO_SAVE.clear();
+        // each object leaves the set as it is taken: one added meanwhile stays for the next save (clear() dropped it)
+        Set<StackedObject> savedObjects = new HashSet<>();
+        for (java.util.Iterator<StackedObject> iterator = dataHandler.OBJECTS_TO_SAVE.iterator(); iterator.hasNext(); ) {
+            savedObjects.add(iterator.next());
+            iterator.remove();
+        }
 
         SQLDatabaseTransaction<?> spawnersInsertTransaction = null;
         SQLDatabaseTransaction<?> barrelsInsertTransaction = null;

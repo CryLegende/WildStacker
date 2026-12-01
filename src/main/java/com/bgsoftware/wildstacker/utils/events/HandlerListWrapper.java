@@ -26,9 +26,11 @@ public class HandlerListWrapper extends HandlerList {
 
     private static final WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
 
-    private Mode mode = Mode.NEW;
+    // Per thread: entities are damaged and pick items up on several region threads at once. With one field, a recall
+    // on one thread switched every thread to ORIGINAL (other plugins' handlers ran twice, WildStacker's were skipped).
+    private final ThreadLocal<Mode> mode = ThreadLocal.withInitial(() -> Mode.NEW);
 
-    private List<Event> trackedEvents;
+    private final ThreadLocal<List<Event>> trackedEvents = new ThreadLocal<>();
 
     public HandlerListWrapper(HandlerList original) {
         this.injectHandlerList(original);
@@ -49,7 +51,7 @@ public class HandlerListWrapper extends HandlerList {
     }
 
     public void setMode(Mode mode) {
-        this.mode = mode;
+        this.mode.set(mode);
     }
 
     public void setOriginal() {
@@ -61,12 +63,12 @@ public class HandlerListWrapper extends HandlerList {
     }
 
     public void startTrackEvents() {
-        this.trackedEvents = new LinkedList<>();
+        this.trackedEvents.set(new LinkedList<>());
     }
 
     public List<Event> endTrackEvents() {
-        List<Event> trackedEvents = this.trackedEvents;
-        this.trackedEvents = null;
+        List<Event> trackedEvents = this.trackedEvents.get();
+        this.trackedEvents.remove();
         return trackedEvents;
     }
 
@@ -106,7 +108,7 @@ public class HandlerListWrapper extends HandlerList {
 
         @Override
         public void execute(Listener listener, Event event) throws EventException {
-            if (this.callMode == HandlerListWrapper.this.mode) {
+            if (this.callMode == HandlerListWrapper.this.mode.get()) {
                 this.original.execute(listener, event);
             }
         }
@@ -117,8 +119,9 @@ public class HandlerListWrapper extends HandlerList {
 
         @Override
         public void execute(Listener listener, Event event) {
-            if (trackedEvents != null)
-                trackedEvents.add(event);
+            List<Event> tracked = trackedEvents.get();
+            if (tracked != null)
+                tracked.add(event);
         }
 
     }

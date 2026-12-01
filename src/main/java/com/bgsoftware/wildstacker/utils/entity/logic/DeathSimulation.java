@@ -63,7 +63,8 @@ public final class DeathSimulation {
     @Nullable
     private static final EntityType WITHER_SKULL_TYPE = EntityUtils.getEntityTypeSafe("WITHER_SKULL");
 
-    private static boolean sweepingEdgeHandled = false;
+    // per thread: entities die on several region threads at once
+    private static final ThreadLocal<boolean[]> SWEEPING_EDGE_HANDLED = ThreadLocal.withInitial(() -> new boolean[1]);
 
     private DeathSimulation() {
     }
@@ -141,13 +142,14 @@ public final class DeathSimulation {
                 lootBonusLevel = killerTool.getEnchantmentLevel(Enchantment.LOOT_BONUS_MOBS);
 
                 // Handle sweeping edge enchantment
-                if (!sweepingEdgeHandled && result.isCancelled()) {
+                boolean[] sweepingEdgeHandled = SWEEPING_EDGE_HANDLED.get();
+                if (!sweepingEdgeHandled[0] && result.isCancelled()) {
                     try {
-                        sweepingEdgeHandled = true;
+                        sweepingEdgeHandled[0] = true;
                         plugin.getNMSEntities().handleSweepingEdge((Player) sourceKiller,
                                 killerTool, stackedEntity.getLivingEntity(), damageEvent.getDamage());
                     } finally {
-                        sweepingEdgeHandled = false;
+                        sweepingEdgeHandled[0] = false;
                     }
                 }
 

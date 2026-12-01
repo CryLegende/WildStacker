@@ -58,32 +58,36 @@ public abstract class AbstractNMSSpawners implements NMSSpawners {
         if (!isChunkContainsSpawners(levelChunk))
             return;
 
-        List<TickingBlockEntity> blockEntityTickers = RctTickers.view(LEVEL_BLOCK_ENTITY_TICKERS.get(serverLevel), serverLevel);
+        List<TickingBlockEntity> levelTickers = LEVEL_BLOCK_ENTITY_TICKERS.get(serverLevel);
+        // a chunk can load on several threads of the same world (region threads): one update of the list at a time
+        synchronized (levelTickers) {
+            List<TickingBlockEntity> blockEntityTickers = RctTickers.view(levelTickers, serverLevel);
 
-        List<TickingBlockEntity> watchersToAdd = new LinkedList<>();
-        Iterator<TickingBlockEntity> blockEntityIterator = blockEntityTickers.iterator();
+            List<TickingBlockEntity> watchersToAdd = new LinkedList<>();
+            Iterator<TickingBlockEntity> blockEntityIterator = blockEntityTickers.iterator();
 
-        while (blockEntityIterator.hasNext()) {
-            TickingBlockEntity tickingBlockEntity = blockEntityIterator.next();
-            if (tickingBlockEntity instanceof SpawnerWatcherTickingBlockEntity)
-                continue;
-            BlockPos blockEntityPos = tickingBlockEntity.getPos();
-            int blockEntityChunkX = SectionPos.blockToSectionCoord(blockEntityPos.getX());
-            int blockEntityChunkZ = SectionPos.blockToSectionCoord(blockEntityPos.getZ());
-            if (blockEntityChunkX == chunkX && blockEntityChunkZ == chunkZ) {
-                BlockPos blockPos = tickingBlockEntity.getPos();
-                BlockEntity blockEntity = levelChunk.getBlockEntity(blockPos);
-                if (blockEntity instanceof SpawnerBlockEntity) {
-                    StackedSpawner stackedSpawner = WStackedSpawner.of(bukkitWorld.getBlockAt(
-                            blockPos.getX(), blockPos.getY(), blockPos.getZ()));
-                    watchersToAdd.add(new SpawnerWatcherTickingBlockEntity(
-                            stackedSpawner, (SpawnerBlockEntity) blockEntity, tickingBlockEntity));
-                    blockEntityIterator.remove();
+            while (blockEntityIterator.hasNext()) {
+                TickingBlockEntity tickingBlockEntity = blockEntityIterator.next();
+                if (tickingBlockEntity instanceof SpawnerWatcherTickingBlockEntity)
+                    continue;
+                BlockPos blockEntityPos = tickingBlockEntity.getPos();
+                int blockEntityChunkX = SectionPos.blockToSectionCoord(blockEntityPos.getX());
+                int blockEntityChunkZ = SectionPos.blockToSectionCoord(blockEntityPos.getZ());
+                if (blockEntityChunkX == chunkX && blockEntityChunkZ == chunkZ) {
+                    BlockPos blockPos = tickingBlockEntity.getPos();
+                    BlockEntity blockEntity = levelChunk.getBlockEntity(blockPos);
+                    if (blockEntity instanceof SpawnerBlockEntity) {
+                        StackedSpawner stackedSpawner = WStackedSpawner.of(bukkitWorld.getBlockAt(
+                                blockPos.getX(), blockPos.getY(), blockPos.getZ()));
+                        watchersToAdd.add(new SpawnerWatcherTickingBlockEntity(
+                                stackedSpawner, (SpawnerBlockEntity) blockEntity, tickingBlockEntity));
+                        blockEntityIterator.remove();
+                    }
                 }
             }
-        }
 
-        blockEntityTickers.addAll(watchersToAdd);
+            blockEntityTickers.addAll(watchersToAdd);
+        }
     }
 
     @Override
@@ -95,30 +99,33 @@ public abstract class AbstractNMSSpawners implements NMSSpawners {
         int blockY = location.getBlockY();
         int blockZ = location.getBlockZ();
 
-        List<TickingBlockEntity> blockEntityTickers = RctTickers.view(LEVEL_BLOCK_ENTITY_TICKERS.get(serverLevel), serverLevel);
+        List<TickingBlockEntity> levelTickers = LEVEL_BLOCK_ENTITY_TICKERS.get(serverLevel);
+        synchronized (levelTickers) {
+            List<TickingBlockEntity> blockEntityTickers = RctTickers.view(levelTickers, serverLevel);
 
-        TickingBlockEntity watcherToAdd = null;
-        Iterator<TickingBlockEntity> blockEntityIterator = blockEntityTickers.iterator();
+            TickingBlockEntity watcherToAdd = null;
+            Iterator<TickingBlockEntity> blockEntityIterator = blockEntityTickers.iterator();
 
-        while (blockEntityIterator.hasNext()) {
-            TickingBlockEntity tickingBlockEntity = blockEntityIterator.next();
-            if (tickingBlockEntity instanceof SpawnerWatcherTickingBlockEntity)
-                continue;
+            while (blockEntityIterator.hasNext()) {
+                TickingBlockEntity tickingBlockEntity = blockEntityIterator.next();
+                if (tickingBlockEntity instanceof SpawnerWatcherTickingBlockEntity)
+                    continue;
 
-            BlockPos blockPos = tickingBlockEntity.getPos();
-            if (blockPos.getX() == blockX && blockPos.getY() == blockY && blockPos.getZ() == blockZ) {
-                BlockEntity blockEntity = serverLevel.getBlockEntity(blockPos);
-                if (blockEntity instanceof SpawnerBlockEntity) {
-                    watcherToAdd = new SpawnerWatcherTickingBlockEntity(
-                            stackedSpawner, (SpawnerBlockEntity) blockEntity, tickingBlockEntity);
-                    blockEntityIterator.remove();
-                    break;
+                BlockPos blockPos = tickingBlockEntity.getPos();
+                if (blockPos.getX() == blockX && blockPos.getY() == blockY && blockPos.getZ() == blockZ) {
+                    BlockEntity blockEntity = serverLevel.getBlockEntity(blockPos);
+                    if (blockEntity instanceof SpawnerBlockEntity) {
+                        watcherToAdd = new SpawnerWatcherTickingBlockEntity(
+                                stackedSpawner, (SpawnerBlockEntity) blockEntity, tickingBlockEntity);
+                        blockEntityIterator.remove();
+                        break;
+                    }
                 }
             }
-        }
 
-        if (watcherToAdd != null)
-            blockEntityTickers.add(watcherToAdd);
+            if (watcherToAdd != null)
+                blockEntityTickers.add(watcherToAdd);
+        }
     }
 
     @Override

@@ -55,12 +55,12 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
     private static WildStackerPlugin plugin;
 
-    private SettingsHandler settingsHandler;
+    private volatile SettingsHandler settingsHandler;
     private SystemHandler systemManager;
     private UpgradesHandler upgradesHandler;
     private DataHandler dataHandler;
     private ProvidersHandler providersHandler;
-    private LootHandler lootHandler;
+    private volatile LootHandler lootHandler;
 
     private NMSAdapter nmsAdapter;
     private NMSHolograms nmsHolograms;

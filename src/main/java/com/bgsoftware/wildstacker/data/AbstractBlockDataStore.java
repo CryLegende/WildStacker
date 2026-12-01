@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Consumer;
@@ -26,14 +27,15 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
 
     private final Chunk2ObjectMap<Set<U>> unloadedStore = new Chunk2ObjectMap<>();
     private final ReadWriteLock unloadedStoreLock = new ReentrantReadWriteLock();
-    private int unloadedStoreSize = 0;
+    // chunks of several worlds unload on their own world threads at once: the map and its size change under the lock
+    private final AtomicInteger unloadedStoreSize = new AtomicInteger();
 
     public int size() {
         return this.store.size();
     }
 
     public int sizeUnloaded() {
-        return this.unloadedStoreSize;
+        return this.unloadedStoreSize.get();
     }
 
     @Nullable
@@ -104,20 +106,24 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
     public void storeUnloaded(U unloaded) {
         String worldName = unloaded.getWorldName();
         long packedPos = ChunkPosition.getPackedPos(unloaded.getX() >> 4, unloaded.getZ() >> 4);
-        this.unloadedStore.computeIfAbsent(worldName, packedPos, LinkedHashSet::new).add(unloaded);
-        ++this.unloadedStoreSize;
+        try {
+            this.unloadedStoreLock.writeLock().lock();
+            this.unloadedStore.computeIfAbsent(worldName, packedPos, LinkedHashSet::new).add(unloaded);
+        } finally {
+            this.unloadedStoreLock.writeLock().unlock();
+        }
+        this.unloadedStoreSize.incrementAndGet();
     }
 
 
     public void loadUnloaded(String worldName, int chunkX, int chunkZ, Consumer<U> unloadedConsumer) {
-        if (this.unloadedStore.isEmpty())
-            return;
-
         long packedPos = ChunkPosition.getPackedPos(chunkX, chunkZ);
 
         Set<U> unloadedData;
         try {
             this.unloadedStoreLock.writeLock().lock();
+            if (this.unloadedStore.isEmpty())
+                return;
             unloadedData = this.unloadedStore.remove(worldName, packedPos);
         } finally {
             this.unloadedStoreLock.writeLock().unlock();
@@ -125,16 +131,15 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
 
         if (unloadedData != null && !unloadedData.isEmpty()) {
             unloadedData.forEach(unloadedConsumer);
-            this.unloadedStoreSize -= unloadedData.size();
+            this.unloadedStoreSize.addAndGet(-unloadedData.size());
         }
     }
 
     public void iterateUnloaded(Consumer<U> unloadedConsumer) {
-        if (this.unloadedStore.isEmpty())
-            return;
-
         try {
             this.unloadedStoreLock.readLock().lock();
+            if (this.unloadedStore.isEmpty())
+                return;
             this.unloadedStore.values().forEach(chunkObjects -> chunkObjects.forEach(unloadedConsumer));
         } finally {
             this.unloadedStoreLock.readLock().unlock();
@@ -142,14 +147,13 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
     }
 
     public void removeUnloaded(U object) {
-        if (this.unloadedStore.isEmpty())
-            return;
-
         String worldName = object.getWorldName();
         long packedPos = ChunkPosition.getPackedPos(object.getX() >> 4, object.getZ() >> 4);
 
         try {
             this.unloadedStoreLock.writeLock().lock();
+            if (this.unloadedStore.isEmpty())
+                return;
             Set<U> unloadedData = this.unloadedStore.get(worldName, packedPos);
             if (unloadedData != null && unloadedData.remove(object) && unloadedData.isEmpty())
                 this.unloadedStore.remove(worldName, packedPos);
