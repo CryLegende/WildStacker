@@ -26,7 +26,13 @@ public final class EntitiesGetter {
 
     private static final EntitiesCache entitiesCache = initializeCache();
 
+    // From 1.17 the NMS lookup answers every nearby query and getNearbyEntities never reads this cache: filling it cost a
+    // lookup per spawned entity and a scan of the chunk's entities every 5 seconds, on the region threads.
+    private static final boolean CACHE_READ = !ServerVersion.isAtLeast(ServerVersion.v1_17);
+
     public static void handleEntitySpawn(Entity entity) {
+        if (!CACHE_READ)
+            return;
         ChunkPosition chunkPosition = new ChunkPosition(entity.getLocation());
         entitiesCache.get(chunkPosition).add(entity);
     }
