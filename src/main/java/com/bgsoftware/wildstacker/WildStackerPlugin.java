@@ -108,6 +108,9 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
     @Override
     public void onDisable() {
+        if (nmsAdapter != null)
+            nmsAdapter.stopSpawnerItemConversion();
+
         log("Cancelling tasks...");
 
         try {
@@ -198,6 +201,9 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
             log("Version's description: \"" + updater.getVersionDescription() + "\"");
             log("");
         }
+
+        // Anciens spawners (position du bloc dans l'objet) : remplacés par le spawner actuel, ils s'empilent avec les nouveaux
+        nmsAdapter.startSpawnerItemConversion(this);
 
         log("******** ENABLE DONE ********");
     }

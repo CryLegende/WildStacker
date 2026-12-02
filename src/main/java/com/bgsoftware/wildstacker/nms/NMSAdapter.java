@@ -9,6 +9,7 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.Plugin;
 
 public interface NMSAdapter {
 
@@ -42,6 +43,18 @@ public interface NMSAdapter {
 
     default ItemStack createSulfurCubeBucketItem(Entity sulfurCube) {
         throw new UnsupportedOperationException("Not supported in this version");
+    }
+
+    /**
+     * Remplace en continu les anciens spawners des joueurs (avec la position du bloc dans leurs données) par
+     * le spawner actuel. Seulement sur les versions où la conversion existe.
+     */
+    default void startSpawnerItemConversion(Plugin plugin) {
+        // Pas de conversion sur cette version
+    }
+
+    default void stopSpawnerItemConversion() {
+        // Pas de conversion sur cette version
     }
 
     default boolean isSoftExplosion(EntityExplodeEvent event) {

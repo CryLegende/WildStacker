@@ -51,6 +51,8 @@ public class NMSAdapterImpl extends com.bgsoftware.wildstacker.nms.v26_3.Abstrac
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    private ConversionObjets conversionSpawners;
+
     @Override
     protected org.bukkit.inventory.ItemStack asBukkitItemMirror(ItemStack itemStack) {
         // Spigot still uses the CraftItemStack#asCraftMirror(ItemStack).
@@ -180,6 +182,20 @@ public class NMSAdapterImpl extends com.bgsoftware.wildstacker.nms.v26_3.Abstrac
         ItemStack bucketItem = sulfurCube.getBucketItemStack();
         sulfurCube.saveToBucketTag(bucketItem);
         return asBukkitItemMirror(bucketItem);
+    }
+
+    @Override
+    public void startSpawnerItemConversion(org.bukkit.plugin.Plugin plugin) {
+        if (conversionSpawners == null)
+            conversionSpawners = ConversionSpawners.demarrer(plugin);
+    }
+
+    @Override
+    public void stopSpawnerItemConversion() {
+        if (conversionSpawners != null) {
+            conversionSpawners.arreter();
+            conversionSpawners = null;
+        }
     }
 
     @Override
