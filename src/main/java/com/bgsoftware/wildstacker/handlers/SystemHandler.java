@@ -71,6 +71,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -87,8 +88,11 @@ public final class SystemHandler implements SystemManager {
     private final WildStackerPlugin plugin;
     private final DataHandler dataHandler;
 
-    private final Set<UUID> itemsDisabledNames = new HashSet<>();
-    private final Set<UUID> entitiesDisabledNames = new HashSet<>();
+    // read by packet listeners on the threads that send packets
+    private final Set<UUID> itemsDisabledNames = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> entitiesDisabledNames = ConcurrentHashMap.newKeySet();
+    // run once when a player first hides item or entity names (see ProtocolLibHook)
+    private volatile Runnable namesToggledOffHook;
 
     private final FastEnumMap<EntityType, Set<SpawnCondition>> spawnConditions = new FastEnumMap<>(EntityType.class);
     private final Map<String, SpawnCondition> spawnConditionsIds = new HashMap<>();
@@ -631,8 +635,10 @@ public final class SystemHandler implements SystemManager {
     public void toggleItemNames(Player player) {
         // If the set contained the uuid (aka, the player had items toggled off), he will be removed and nothing else.
         // If the set didn't contain the uuid, then the player will be added to it.
-        if (!itemsDisabledNames.remove(player.getUniqueId()))
+        if (!itemsDisabledNames.remove(player.getUniqueId())) {
             itemsDisabledNames.add(player.getUniqueId());
+            namesToggledOff();
+        }
     }
 
     @Override
@@ -644,8 +650,32 @@ public final class SystemHandler implements SystemManager {
     public void toggleEntityNames(Player player) {
         // If the set contained the uuid (aka, the player had entities toggled off), he will be removed and nothing else.
         // If the set didn't contain the uuid, then the player will be added to it.
-        if (!entitiesDisabledNames.remove(player.getUniqueId()))
+        if (!entitiesDisabledNames.remove(player.getUniqueId())) {
             entitiesDisabledNames.add(player.getUniqueId());
+            namesToggledOff();
+        }
+    }
+
+    /**
+     * Whether some player hides item or entity names: until then, nothing is removed from the packets.
+     */
+    public boolean hasNamesToggledOff() {
+        return !itemsDisabledNames.isEmpty() || !entitiesDisabledNames.isEmpty();
+    }
+
+    /**
+     * Runs the given code once a player hides item or entity names, at once if one already does.
+     */
+    public void onNamesToggledOff(Runnable hook) {
+        namesToggledOffHook = hook;
+        if (hasNamesToggledOff())
+            hook.run();
+    }
+
+    private void namesToggledOff() {
+        Runnable hook = namesToggledOffHook;
+        if (hook != null)
+            hook.run();
     }
 
     @Override

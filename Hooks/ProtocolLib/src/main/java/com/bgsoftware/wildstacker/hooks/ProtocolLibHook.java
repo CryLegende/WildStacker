@@ -26,6 +26,7 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @SuppressWarnings("unused")
 public final class ProtocolLibHook {
@@ -43,6 +44,7 @@ public final class ProtocolLibHook {
     private static WildStackerPlugin plugin;
     private static boolean registered = false;
     private static IPacketHandler packetHandler;
+    private static final AtomicBoolean packetListenerRegistered = new AtomicBoolean(false);
 
     public static void register(WildStackerPlugin plugin) {
         if (registered)
@@ -52,10 +54,17 @@ public final class ProtocolLibHook {
 
         packetHandler = createPacketHandler();
 
-        ProtocolLibrary.getProtocolManager().addPacketListener(new PacketListener());
+        // The packet listener only removes names for the players who hid them: it is added when the first one does.
+        // Until then ProtocolLib builds no event for the entity metadata packets sent to every player.
+        plugin.getSystemManager().onNamesToggledOff(ProtocolLibHook::registerPacketListener);
         plugin.getServer().getPluginManager().registerEvents(new CommandsListener(), plugin);
 
         registered = true;
+    }
+
+    private static void registerPacketListener() {
+        if (packetListenerRegistered.compareAndSet(false, true))
+            ProtocolLibrary.getProtocolManager().addPacketListener(new PacketListener());
     }
 
     private static IPacketHandler createPacketHandler() {
@@ -171,6 +180,14 @@ public final class ProtocolLibHook {
         }
 
         private void onPacketSendingInternal(PacketEvent event) {
+            SystemManager systemManager = ProtocolLibHook.plugin.getSystemManager();
+            boolean itemNamesOff = systemManager.hasItemNamesToggledOff(event.getPlayer());
+            boolean entityNamesOff = systemManager.hasEntityNamesToggledOff(event.getPlayer());
+
+            // The player sees every name: the entity of the packet need not be looked up.
+            if (!itemNamesOff && !entityNamesOff)
+                return;
+
             PacketContainer packetContainer = event.getPacket();
             StructureModifier<Entity> entityModifier = packetContainer.getEntityModifier(event);
 
@@ -179,10 +196,7 @@ public final class ProtocolLibHook {
 
             Entity entity = entityModifier.read(0);
 
-            SystemManager systemManager = ProtocolLibHook.plugin.getSystemManager();
-
-            if ((entity instanceof Item && systemManager.hasItemNamesToggledOff(event.getPlayer())) ||
-                    (entity instanceof LivingEntity && systemManager.hasEntityNamesToggledOff(event.getPlayer()))) {
+            if ((entity instanceof Item && itemNamesOff) || (entity instanceof LivingEntity && entityNamesOff)) {
                 packetHandler.handlePacketCustomNameUpdate(packetContainer, null);
             }
         }
