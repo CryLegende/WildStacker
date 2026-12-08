@@ -1,5 +1,6 @@
 package com.bgsoftware.wildstacker.listeners;
 
+import com.bgsoftware.wildstacker.utils.InventoryHolders;
 import com.bgsoftware.common.reflection.ReflectMethod;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.enums.EntityFlag;
@@ -129,7 +130,7 @@ public final class ItemsListener implements Listener {
         if (stackedItem.getStackAmount() > 1) {
             e.setCancelled(true);
             stackedItem.giveItemStack(e.getInventory());
-            InventoryHolder inventoryHolder = e.getInventory().getHolder();
+            InventoryHolder inventoryHolder = InventoryHolders.of(e.getInventory());
             if (inventoryHolder instanceof Hopper)
                 ((Hopper) inventoryHolder).getBlock().getState().update();
         }

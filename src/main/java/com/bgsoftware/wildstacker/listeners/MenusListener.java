@@ -1,5 +1,6 @@
 package com.bgsoftware.wildstacker.listeners;
 
+import com.bgsoftware.wildstacker.utils.InventoryHolders;
 import com.bgsoftware.wildstacker.menu.ConfigEditorMenu;
 import com.bgsoftware.wildstacker.menu.WildMenu;
 import org.bukkit.event.EventHandler;
@@ -18,8 +19,8 @@ public final class MenusListener implements Listener {
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onMenuClick(InventoryClickEvent e) {
         Inventory topInventory = e.getView().getTopInventory();
-        if (topInventory != null && topInventory.getHolder() instanceof WildMenu) {
-            WildMenu wildMenu = (WildMenu) topInventory.getHolder();
+        if (topInventory != null && InventoryHolders.of(topInventory) instanceof WildMenu) {
+            WildMenu wildMenu = (WildMenu) InventoryHolders.of(topInventory);
             wildMenu.onButtonClick(e);
         }
     }
@@ -27,8 +28,8 @@ public final class MenusListener implements Listener {
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onMenuClose(InventoryCloseEvent e) {
         Inventory topInventory = e.getView().getTopInventory();
-        if (topInventory != null && topInventory.getHolder() instanceof WildMenu) {
-            WildMenu wildMenu = (WildMenu) topInventory.getHolder();
+        if (topInventory != null && InventoryHolders.of(topInventory) instanceof WildMenu) {
+            WildMenu wildMenu = (WildMenu) InventoryHolders.of(topInventory);
             wildMenu.onMenuClose(e);
         }
     }
