@@ -115,7 +115,8 @@ public abstract class AbstractStackedBaseSpawner extends BaseSpawner {
             return;
         }
 
-        if (!serverLevel.hasNearbyAlivePlayer(blockPos.getX() + 0.5D, blockPos.getY() + 0.5D, blockPos.getZ() + 0.5D, this.requiredPlayerRange)) {
+        // Comme BaseSpawner.isNearPlayer : un joueur qui ne compte pas pour les apparitions (Player#setAffectsSpawning, ex. un joueur AFK) n'active pas le spawner
+        if (!serverLevel.hasNearbyAlivePlayerThatAffectsSpawning(blockPos.getX() + 0.5D, blockPos.getY() + 0.5D, blockPos.getZ() + 0.5D, this.requiredPlayerRange)) {
             failureReason = "There are no nearby players.";
             if (stackedSpawner.isDebug())
                 Debug.debug("StackedBaseSpawner", "serverTick", "No nearby players in range (" + this.requiredPlayerRange + ")");
