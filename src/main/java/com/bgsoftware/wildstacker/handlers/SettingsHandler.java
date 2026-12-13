@@ -119,7 +119,7 @@ public final class SettingsHandler {
     public final List<ParticleWrapper> entitiesParticles;
 
     //Spawners settings
-    public final boolean spawnersStackingEnabled, perSpawnerLimit, spawnersParticlesEnabled, chunkMergeSpawners,
+    public final boolean spawnersStackingEnabled, spawnersCheckUpgrade, perSpawnerLimit, spawnersParticlesEnabled, chunkMergeSpawners,
             silkTouchSpawners, explosionsDropSpawner, explosionsDropToInventory, dropToInventory, shiftGetWholeSpawnerStack,
             getStackedItem, dropSpawnerWithoutSilk, spawnersMineRequireSilk, floatingSpawnerNames, spawnersPlacementPermission,
             spawnersShiftPlaceStack, changeUsingEggs, eggsStackMultiply, nextSpawnerPlacement, onlyOneSpawner, inventoryTweaksEnabled,
@@ -338,6 +338,7 @@ public final class SettingsHandler {
 
         spawnersStackingEnabled = cfg.getBoolean("spawners.enabled", true);
         spawnersMergeRadius = FastEnumMap.fromSection(cfg.getConfigurationSection("spawners.merge-radius"), EntityType.class);
+        spawnersCheckUpgrade = cfg.getBoolean("spawners.check-upgrade", true);
         perSpawnerLimit = cfg.getBoolean("spawners.per-spawner-limit", false);
         spawnersParticlesEnabled = cfg.getBoolean("spawners.particles", true);
         spawnersParticles = getParticles(plugin, "spawners");

@@ -126,6 +126,45 @@ public class EntityDeathListener implements Listener {
         }
     }
 
+    private static final Class<?> ATTRIBUTE_CLASS;
+    private static final Object MAX_HEALTH_ATTRIBUTE;
+    private static final java.lang.reflect.Method ATTRIBUTE_BASE_VALUE;
+
+    static {
+        Class<?> attributeClass = null;
+        Object maxHealth = null;
+        java.lang.reflect.Method baseValue = null;
+        try {
+            attributeClass = Class.forName("org.bukkit.attribute.Attribute");
+            for (String name : new String[]{"MAX_HEALTH", "GENERIC_MAX_HEALTH"}) {
+                try {
+                    maxHealth = attributeClass.getField(name).get(null);
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
+            baseValue = Class.forName("org.bukkit.attribute.AttributeInstance").getMethod("getBaseValue");
+        } catch (Throwable ignored) {
+        }
+        ATTRIBUTE_CLASS = attributeClass;
+        MAX_HEALTH_ATTRIBUTE = maxHealth;
+        ATTRIBUTE_BASE_VALUE = baseValue;
+    }
+
+    // Base max health of the type (without the leader zombie bonus or other modifiers); MAX_VALUE when unknown,
+    // which keeps the vanilla rule (the leader's own health).
+    private static double baseMaxHealth(LivingEntity entity) {
+        if (ATTRIBUTE_CLASS == null || MAX_HEALTH_ATTRIBUTE == null || ATTRIBUTE_BASE_VALUE == null)
+            return Double.MAX_VALUE;
+        try {
+            Object attribute = LivingEntity.class.getMethod("getAttribute", ATTRIBUTE_CLASS).invoke(entity, MAX_HEALTH_ATTRIBUTE);
+            if (attribute != null)
+                return ((Number) ATTRIBUTE_BASE_VALUE.invoke(attribute)).doubleValue();
+        } catch (Throwable ignored) {
+        }
+        return Double.MAX_VALUE;
+    }
+
     private EntityDamageData handleEntityDamageInternal(EntityDamageEvent damageEvent, StackedEntity stackedEntity, boolean fromDeathEvent) {
         if (damageEvent.isCancelled())
             return new EntityDamageData(true, 0);
@@ -136,6 +175,12 @@ public class EntityDeathListener implements Listener {
         boolean shouldSimulateDeath;
 
         if (stackedEntity.getHealth() - damageEvent.getFinalDamage() <= 0) {
+            shouldSimulateDeath = true;
+        } else if (stackedEntity.isInstantKill(damageEvent.getCause()) &&
+                damageEvent.getFinalDamage() >= baseMaxHealth(stackedEntity.getLivingEntity())) {
+            // Fall farms: a leader zombie (max health x2 to x5) survives a fall that kills every normal mob of its
+            // type, then the next falling stacks merge into it. An instant-kill hit that is lethal for a normal mob
+            // kills the whole stack, whatever the leader's own health.
             shouldSimulateDeath = true;
         } else if (sourceDamager instanceof Player) {
             ItemStack damagerTool = ((Player) sourceDamager).getItemInHand();

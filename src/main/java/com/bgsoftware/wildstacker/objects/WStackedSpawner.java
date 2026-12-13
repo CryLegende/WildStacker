@@ -293,6 +293,10 @@ public final class WStackedSpawner extends WStackedHologramObject<CreatureSpawne
         if (getSpawnedType() != otherSpawnerType)
             return false;
 
+        // spawners.check-upgrade: false = the upgrade never keeps two spawners of the same type from stacking
+        if (!plugin.getSettings().spawnersCheckUpgrade)
+            return true;
+
         int otherUpgradeId = ((WStackedSpawner) otherSpawner).getUpgradeId();
 
         // Spawners that are similar must have the same upgrade, or be in the default upgrade.
