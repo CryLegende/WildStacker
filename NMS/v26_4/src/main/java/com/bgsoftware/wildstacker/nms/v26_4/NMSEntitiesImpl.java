@@ -2,11 +2,12 @@ package com.bgsoftware.wildstacker.nms.v26_4;
 
 import com.bgsoftware.common.reflection.ReflectMethod;
 import com.bgsoftware.wildstacker.api.enums.StackCheckResult;
+import com.bgsoftware.wildstacker.nms.v26_4.hologram.PacketItemDisplay;
 import com.bgsoftware.wildstacker.utils.entity.StackCheck;
+import com.bgsoftware.wildstacker.utils.holograms.PacketDisplay;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
 import com.bgsoftware.wildstacker.utils.pair.Pair;
 import com.mojang.logging.LogUtils;
-import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NumericTag;
@@ -22,8 +23,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -34,25 +33,21 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Strider;
-import net.minecraft.world.entity.monster.creaking.Creaking;
 import net.minecraft.world.entity.monster.zombie.ZombieVillager;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.entity.projectile.hurtingprojectile.Fireball;
-import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantedItemInUse;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.level.block.entity.CreakingHeartBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.entity.CraftCow;
-import org.bukkit.craftbukkit.entity.CraftCreaking;
 import org.bukkit.craftbukkit.entity.CraftEntity;
 import org.bukkit.craftbukkit.entity.CraftHappyGhast;
 import org.bukkit.craftbukkit.entity.CraftLivingEntity;
@@ -75,7 +70,6 @@ import org.bukkit.inventory.EntityEquipment;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -88,6 +82,38 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.Abstra
             Entity.class, "addAdditionalSaveData", ValueOutput.class);
 
     private static final Logger LOGGER = LogUtils.getLogger();
+
+    @Override
+    public PacketDisplay createBarrelDisplay(Location blockLocation, org.bukkit.inventory.ItemStack barrelItem, int viewDistance) {
+        return new PacketItemDisplay(blockLocation, barrelItem, viewDistance);
+    }
+
+    @Override
+    public org.bukkit.block.Block getAimedBlock(Player player, Location location, int distance) {
+        Location eye = location.clone().add(0, player.getEyeHeight(), 0);
+        org.bukkit.util.RayTraceResult hit = location.getWorld().rayTraceBlocks(eye, eye.getDirection(), distance,
+                org.bukkit.FluidCollisionMode.NEVER, true);
+        return hit == null ? null : hit.getHitBlock();
+    }
+
+    @Override
+    public boolean hasBarrelPacketDisplay() {
+        return true;
+    }
+
+    @Override
+    public com.bgsoftware.wildstacker.utils.holograms.Hologram createPacketHologram(Location location,
+                                                                                   com.bgsoftware.wildstacker.utils.holograms.HologramStyle style,
+                                                                                   float maxWidth) {
+        return new com.bgsoftware.wildstacker.nms.v26_4.hologram.PacketHologram(location, style, maxWidth, null);
+    }
+
+    @Override
+    public com.bgsoftware.wildstacker.utils.holograms.Hologram createPlayerHologram(Location location,
+                                                                                   com.bgsoftware.wildstacker.utils.holograms.HologramStyle style,
+                                                                                   Player owner) {
+        return new com.bgsoftware.wildstacker.nms.v26_4.hologram.PacketHologram(location, style, 0F, owner);
+    }
 
     @Override
     protected Entity createEntity(CraftWorld craftWorld, Location location, Class<? extends org.bukkit.entity.Entity> entityType) {
@@ -152,35 +178,6 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.Abstra
     }
 
     @Override
-    protected void triggerDeathEffect(ServerLevel serverLevel, net.minecraft.world.entity.LivingEntity livingEntity,
-                                      MobEffectInstance mobEffectInstance) {
-        // The slimes of Oozing are spawned by WildStacker, as a stacked entity.
-        if (!mobEffectInstance.is(MobEffects.OOZING))
-            mobEffectInstance.onMobRemoved(serverLevel, livingEntity, Entity.RemovalReason.KILLED);
-    }
-
-    @Override
-    public boolean isHeartBoundCreaking(LivingEntity livingEntity) {
-        return livingEntity instanceof CraftCreaking && ((CraftCreaking) livingEntity).getHandle().isHeartBound();
-    }
-
-    @Override
-    public void unlinkCreakingHeart(LivingEntity livingEntity) {
-        if (!(livingEntity instanceof CraftCreaking))
-            return;
-
-        Creaking creaking = ((CraftCreaking) livingEntity).getHandle();
-        BlockPos homePos = creaking.getHomePos();
-
-        if (homePos == null || !creaking.level().isLoaded(homePos))
-            return;
-
-        if (creaking.level().getBlockEntity(homePos) instanceof CreakingHeartBlockEntity creakingHeart &&
-                creakingHeart.isProtector(creaking))
-            creakingHeart.clearCreakingInfo();
-    }
-
-    @Override
     public StackCheckResult areSimilar(EntityTypes entityType, LivingEntity en1, LivingEntity en2) {
         if (StackCheck.CHICKEN_TYPE.isEnabled() && StackCheck.CHICKEN_TYPE.isTypeAllowed(entityType)) {
             if (((org.bukkit.entity.Chicken) en1).getVariant() != ((org.bukkit.entity.Chicken) en2).getVariant())
@@ -190,11 +187,6 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.Abstra
         if (StackCheck.COW_TYPE.isEnabled() && StackCheck.COW_TYPE.isTypeAllowed(entityType)) {
             if (((CraftCow) en1).getVariant() != ((CraftCow) en2).getVariant())
                 return StackCheckResult.COW_TYPE;
-        }
-
-        if (StackCheck.CREAKING_HEART.isEnabled() && StackCheck.CREAKING_HEART.isTypeAllowed(entityType)) {
-            if (isHeartBoundCreaking(en1) || isHeartBoundCreaking(en2))
-                return StackCheckResult.CREAKING_HEART;
         }
 
         if (StackCheck.FROG_TOUNGE_TARGET.isEnabled() && StackCheck.FROG_TOUNGE_TARGET.isTypeAllowed(entityType)) {
@@ -278,9 +270,6 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.Abstra
             damageSource = damaged.damageSources().arrow(abstractArrow, abstractArrow.getOwner());
         } else if (damager instanceof Fireball fireball) {
             damageSource = damaged.damageSources().fireball(fireball, fireball.getOwner());
-        } else if (damager instanceof AbstractWindCharge abstractWindCharge) {
-            damageSource = damaged.damageSources().windCharge(abstractWindCharge,
-                    abstractWindCharge.getOwner() instanceof net.minecraft.world.entity.LivingEntity owner ? owner : null);
         } else if (damager instanceof net.minecraft.world.entity.LivingEntity livingEntity) {
             damageSource = damaged.damageSources().mobAttack(livingEntity);
         } else {
@@ -288,12 +277,6 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.Abstra
         }
 
         serverPlayer.awardKillScore(damaged, damageSource);
-    }
-
-    @Override
-    protected void awardKilledByArrow(ServerPlayer serverPlayer, AbstractArrow abstractArrow,
-                                      Collection<Entity> victims) {
-        CriteriaTriggers.KILLED_BY_ARROW.trigger(serverPlayer, victims, abstractArrow.getWeaponItem());
     }
 
     @Override
@@ -395,13 +378,6 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.Abstra
     private static ClientboundAddEntityPacket getAddEntityPacketForEntity(Entity entity) {
         BlockPos blockPos = new BlockPos(entity.getBlockX(), entity.getBlockY(), entity.getBlockZ());
         return new ClientboundAddEntityPacket(entity, 0, blockPos);
-    }
-
-    @Override
-    public boolean isRaidCaptain(org.bukkit.entity.LivingEntity bukkitRaider) {
-        net.minecraft.world.entity.raid.Raider raider =
-                (net.minecraft.world.entity.raid.Raider) ((CraftLivingEntity) bukkitRaider).getHandle();
-        return raider.isCaptain();
     }
 
 }
