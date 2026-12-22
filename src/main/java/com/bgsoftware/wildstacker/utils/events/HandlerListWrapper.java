@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class HandlerListWrapper extends HandlerList {
 
@@ -31,6 +32,13 @@ public class HandlerListWrapper extends HandlerList {
     private final ThreadLocal<Mode> mode = ThreadLocal.withInitial(() -> Mode.NEW);
 
     private final ThreadLocal<List<Event>> trackedEvents = new ThreadLocal<>();
+
+    // Threads currently in ORIGINAL mode / tracking events. Almost always zero: every registered listener of these events
+    // (damage, pickup) then answers from the counters and never reads a ThreadLocal, which was paid once per listener per
+    // event on every region thread. A counter above zero only sends the threads to the ThreadLocal, so the modes stay
+    // per thread; a missed decrement can only make the check slower, never wrong.
+    private final AtomicInteger originalThreads = new AtomicInteger();
+    private final AtomicInteger trackingThreads = new AtomicInteger();
 
     public HandlerListWrapper(HandlerList original) {
         this.injectHandlerList(original);
@@ -51,7 +59,16 @@ public class HandlerListWrapper extends HandlerList {
     }
 
     public void setMode(Mode mode) {
+        Mode previous = this.mode.get();
+        if (previous == mode)
+            return;
+
         this.mode.set(mode);
+
+        if (mode == Mode.ORIGINAL)
+            this.originalThreads.incrementAndGet();
+        else
+            this.originalThreads.decrementAndGet();
     }
 
     public void setOriginal() {
@@ -63,12 +80,17 @@ public class HandlerListWrapper extends HandlerList {
     }
 
     public void startTrackEvents() {
+        boolean alreadyTracking = this.trackedEvents.get() != null;
         this.trackedEvents.set(new LinkedList<>());
+        if (!alreadyTracking)
+            this.trackingThreads.incrementAndGet();
     }
 
     public List<Event> endTrackEvents() {
         List<Event> trackedEvents = this.trackedEvents.get();
         this.trackedEvents.remove();
+        if (trackedEvents != null)
+            this.trackingThreads.decrementAndGet();
         return trackedEvents;
     }
 
@@ -108,7 +130,9 @@ public class HandlerListWrapper extends HandlerList {
 
         @Override
         public void execute(Listener listener, Event event) throws EventException {
-            if (this.callMode == HandlerListWrapper.this.mode.get()) {
+            Mode current = HandlerListWrapper.this.originalThreads.get() == 0 ?
+                    Mode.NEW : HandlerListWrapper.this.mode.get();
+            if (this.callMode == current) {
                 this.original.execute(listener, event);
             }
         }
@@ -119,6 +143,9 @@ public class HandlerListWrapper extends HandlerList {
 
         @Override
         public void execute(Listener listener, Event event) {
+            if (trackingThreads.get() == 0)
+                return;
+
             List<Event> tracked = trackedEvents.get();
             if (tracked != null)
                 tracked.add(event);
