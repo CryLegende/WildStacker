@@ -784,9 +784,34 @@ public abstract class AbstractNMSEntities implements NMSEntities {
         return component == null ? "" : component.getString();
     }
 
+    // Stack names are rebuilt on every stacking pass. Bukkit's setCustomName parses the legacy text again each time and
+    // the synched data then compares two equal component trees; one parsed component per text (shared, like vanilla
+    // shares them) makes the unchanged name an identity check.
+    private static final int NAME_COMPONENTS_MAX = 4096;
+    private static final Map<String, Component> NAME_COMPONENTS = new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
     public void setCustomName(org.bukkit.entity.Entity entity, String name) {
-        entity.setCustomName(name);
+        if (name == null || name.isEmpty() || name.length() > 256 || !(entity instanceof CraftEntity)) {
+            entity.setCustomName(name);
+            return;
+        }
+
+        Component component = NAME_COMPONENTS.get(name);
+        if (component == null) {
+            component = ${CRAFTBUKKIT_PACKAGE}.util.CraftChatMessage.fromStringOrNull(name);
+            if (component == null) {
+                entity.setCustomName(name);
+                return;
+            }
+            if (NAME_COMPONENTS.size() >= NAME_COMPONENTS_MAX)
+                NAME_COMPONENTS.clear();
+            NAME_COMPONENTS.put(name, component);
+        }
+
+        Entity handle = ((CraftEntity) entity).getHandle();
+        if (handle.getCustomName() != component)
+            handle.setCustomName(component);
     }
 
     @Override
