@@ -676,7 +676,10 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
             return;
         }
 
-        List<StackedEntity> nearbyEntities = EntitiesGetter.getNearbyEntities(entityLocation, range, EntityUtils::isStackable)
+        // Only same-type neighbours can pass runStackCheck (areSimilar), so no stacked object is built for the others.
+        EntityType entityType = object.getType();
+        List<StackedEntity> nearbyEntities = EntitiesGetter.getNearbyEntities(entityLocation, range,
+                        entity -> entity.getType() == entityType && EntityUtils.isStackable(entity))
                 .map(WStackedEntity::of).filter(stackedEntity -> runStackCheck(stackedEntity) == StackCheckResult.SUCCESS)
                 .collect(Collectors.toList());
 
