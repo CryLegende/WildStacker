@@ -107,14 +107,26 @@ public final class EntityUtils {
         return format(typeName);
     }
 
+    // A new stacked object is built for every entity on every stacking pass and asks for the readable type name each time.
+    private static final java.util.Map<String, String> FORMATTED_TYPES = new java.util.concurrent.ConcurrentHashMap<>();
+
     public static String format(String type) {
+        String cached = FORMATTED_TYPES.get(type);
+        if (cached != null)
+            return cached;
+
         StringBuilder name = new StringBuilder();
 
         for (String section : type.split("_")) {
             name.append(section.substring(0, 1).toUpperCase()).append(section.substring(1).toLowerCase()).append(" ");
         }
 
-        return name.substring(0, name.length() - 1);
+        String formatted = name.substring(0, name.length() - 1);
+
+        if (FORMATTED_TYPES.size() < 1024)
+            FORMATTED_TYPES.put(type, formatted);
+
+        return formatted;
     }
 
     public static boolean isNameBlacklisted(String name) {
