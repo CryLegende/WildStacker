@@ -10,8 +10,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.List;
 
 public final class StackTask extends BukkitRunnable {
 
@@ -36,8 +35,8 @@ public final class StackTask extends BukkitRunnable {
         if (Bukkit.getOnlinePlayers().size() > 0) {
             for (World world : Bukkit.getWorlds()) {
                 try {
-                    Set<LivingEntity> livingEntities = ConcurrentHashMap.newKeySet();
-                    livingEntities.addAll(world.getLivingEntities());
+                    // getLivingEntities() already returns a snapshot list, no copy into a concurrent set needed
+                    List<LivingEntity> livingEntities = world.getLivingEntities();
 
                     for (LivingEntity livingEntity : livingEntities) {
                         try {
