@@ -191,7 +191,7 @@ public final class CommandGive implements ICommand {
             itemStack.setItemMeta(itemMeta);
         }
 
-        ItemUtils.addItem(itemStack, target.getInventory(), target.getLocation());
+        ItemUtils.giveItem(itemStack, target);
 
         if (!silence || !(sender instanceof Player))
             Locale.STACK_GIVE_PLAYER.send(sender, target.getName(), args[4], typeName, args[2]);

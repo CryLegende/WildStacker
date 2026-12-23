@@ -28,11 +28,14 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.SpawnEggMeta;
+import org.bukkit.util.Vector;
 
 import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.OptionalInt;
+import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -50,6 +53,10 @@ public final class ItemUtils {
             PlayerInventory.class, "getItemInOffHand");
     private static final ReflectMethod<ItemStack> PLAYER_INVENTORY_SET_ITEM_IN_OFFHAND = new ReflectMethod<>(
             PlayerInventory.class, "setItemInOffHand", ItemStack.class);
+    private static final ReflectMethod<Item> WORLD_DROP_ITEM = new ReflectMethod<>(
+            World.class, "dropItem", Location.class, ItemStack.class, Consumer.class);
+    private static final ReflectMethod<Void> ITEM_SET_OWNER = new ReflectMethod<>(
+            Item.class, "setOwner", UUID.class);
 
     private static final Pattern LEGACY_PATTERN = Pattern.compile("LEGACY_");
 
@@ -81,6 +88,31 @@ public final class ItemUtils {
         if (location != null && !additionalItems.isEmpty()) {
             for (ItemStack additional : additionalItems.values())
                 dropItem(additional, location);
+        }
+    }
+
+    /**
+     * Gives an item to a player. What does not fit is dropped at their feet for them alone, like /give does: regular stacks,
+     * with the player as owner before the item spawns. Nobody else can pick it up, and an inventory plugin sees a gift with
+     * its real amount.
+     */
+    public static void giveItem(ItemStack itemStack, Player player) {
+        if (!WORLD_DROP_ITEM.isValid() || !ITEM_SET_OWNER.isValid()) {
+            addItem(itemStack, player.getInventory(), player.getLocation());
+            return;
+        }
+
+        for (ItemStack additional : player.getInventory().addItem(itemStack).values()) {
+            int maxStackSize = Math.max(1, additional.getMaxStackSize());
+            for (int amount = additional.getAmount(); amount > 0; amount -= maxStackSize) {
+                ItemStack stack = additional.clone();
+                stack.setAmount(Math.min(maxStackSize, amount));
+                WORLD_DROP_ITEM.invoke(player.getWorld(), player.getLocation(), stack, (Consumer<Item>) item -> {
+                    ITEM_SET_OWNER.invoke(item, player.getUniqueId());
+                    item.setPickupDelay(0);
+                    item.setVelocity(new Vector());
+                });
+            }
         }
     }
 
