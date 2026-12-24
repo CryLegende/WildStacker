@@ -29,11 +29,6 @@ public final class PlayersListener implements Listener {
             Executor.sync(() -> e.getPlayer().sendMessage(ChatColor.DARK_GRAY + "[" + ChatColor.WHITE + "WildSeries" + ChatColor.DARK_GRAY + "] " +
                     ChatColor.GRAY + "This server is using WildStacker v" + plugin.getDescription().getVersion()), 5L);
         }
-
-        if (e.getPlayer().isOp() && plugin.getUpdater().isOutdated()) {
-            Executor.sync(() -> e.getPlayer().sendMessage(ChatColor.GOLD + "" + ChatColor.BOLD + "WildStacker" +
-                    ChatColor.GRAY + " A new version is available (v" + plugin.getUpdater().getLatestVersion() + ")!"), 20L);
-        }
     }
 
     @EventHandler
