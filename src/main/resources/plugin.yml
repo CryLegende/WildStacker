@@ -38,6 +38,9 @@ class-depends:
   - WorldEdit
   - WorldGuard
 
+softdepend:
+  - PlaceholderAPI
+
 loadbefore:
   - ShopGUIPlus
   - SuperiorSkyblock2

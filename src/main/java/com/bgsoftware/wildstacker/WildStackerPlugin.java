@@ -16,6 +16,7 @@ import com.bgsoftware.wildstacker.handlers.SettingsHandler;
 import com.bgsoftware.wildstacker.handlers.SystemHandler;
 import com.bgsoftware.wildstacker.handlers.UpgradesHandler;
 import com.bgsoftware.wildstacker.listeners.BarrelAimListener;
+import com.bgsoftware.wildstacker.hooks.PlaceholderAPIHook;
 import com.bgsoftware.wildstacker.listeners.BarrelsListener;
 import com.bgsoftware.wildstacker.listeners.BucketsListener;
 import com.bgsoftware.wildstacker.listeners.ChunksListener;
@@ -166,8 +167,12 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
         Locale.reload();
 
-        if (ServerVersion.isAtLeast(ServerVersion.v1_8))
-            getServer().getPluginManager().registerEvents(new BarrelsListener(this), this);
+        if (ServerVersion.isAtLeast(ServerVersion.v1_8)) {
+            BarrelsListener barrelsListener = new BarrelsListener(this);
+            getServer().getPluginManager().registerEvents(barrelsListener, this);
+            if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI"))
+                PlaceholderAPIHook.register(this, barrelsListener);
+        }
         if (nmsEntities.hasBarrelPacketDisplay())
             getServer().getPluginManager().registerEvents(new BarrelAimListener(this), this);
         getServer().getPluginManager().registerEvents(new BucketsListener(this), this);

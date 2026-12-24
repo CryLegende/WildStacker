@@ -39,11 +39,12 @@ import java.util.Iterator;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @SuppressWarnings("unused")
 public final class BarrelsListener implements Listener {
 
-    private final Set<UUID> barrelsToggleCommandPlayers = new HashSet<>();
+    private final Set<UUID> barrelsToggleCommandPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> alreadyBarrelsPlacedPlayers = new HashSet<>();
     private final WildStackerPlugin plugin;
 
@@ -51,6 +52,11 @@ public final class BarrelsListener implements Listener {
         this.plugin = plugin;
         if (ServerVersion.isAtLeast(ServerVersion.v1_9))
             plugin.getServer().getPluginManager().registerEvents(new CauldronChangeListener(), plugin);
+    }
+
+    public boolean isStackingBlocks(UUID player) {
+        return plugin.getSettings().barrelsStackingEnabled &&
+                (!plugin.getSettings().barrelsToggleCommand || barrelsToggleCommandPlayers.contains(player));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

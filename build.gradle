@@ -55,6 +55,7 @@ allprojects {
 
 repositories {
     mavenCentral()
+    maven { url 'https://repo.extendedclip.com/content/repositories/placeholderapi/' }
 }
 
 dependencies {
@@ -68,6 +69,8 @@ dependencies {
     implementation 'com.bgsoftware.common.databasebridge:DatabaseBridge:b2'
 
     implementation 'org.bstats:bstats-bukkit:3.0.0'
+
+    compileOnly('me.clip:placeholderapi:2.11.6') { transitive = false }
 
     // Spigot jars
     compileOnly "org.spigotmc:v1_8_R3-Taco:latest"
