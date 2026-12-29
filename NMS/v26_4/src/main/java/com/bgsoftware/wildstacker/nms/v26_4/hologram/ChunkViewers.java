@@ -39,6 +39,12 @@ final class ChunkViewers {
     }
 
     static void send(Player player, Packet<?> packet) {
+        sendQuietly(player, packet);
+        WallCurtain.sent(player, packet);
+    }
+
+    /** Without telling the walls. */
+    static void sendQuietly(Player player, Packet<?> packet) {
         ServerGamePacketListenerImpl connection = ((CraftPlayer) player).getHandle().connection;
         if (connection != null)
             connection.send(packet);
