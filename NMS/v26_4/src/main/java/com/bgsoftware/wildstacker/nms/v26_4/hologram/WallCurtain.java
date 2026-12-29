@@ -52,6 +52,8 @@ final class WallCurtain {
         private volatile float width;
         private volatile float height;
         private volatile boolean dark;
+        /** A text made to be read through blocks. */
+        private volatile boolean seenThrough;
 
         private Shown(double x, double y, double z) {
             this.x = x;
@@ -105,7 +107,6 @@ final class WallCurtain {
 
     private static void read(Player player, ClientboundSetEntityDataPacket data, Shown shown) {
         boolean ranged = false;
-        boolean seenThrough = false;
         for (SynchedEntityData.DataValue<?> value : data.packedItems()) {
             if (value.id() == RANGE.id() && value.value() instanceof Float range) {
                 shown.range = range;
@@ -115,11 +116,11 @@ final class WallCurtain {
             } else if (value.id() == HEIGHT.id() && value.value() instanceof Float height) {
                 shown.height = height;
             } else if (value.id() == STYLE.id() && value.value() instanceof Byte flags) {
-                seenThrough = (flags & Display.TextDisplay.FLAG_SEE_THROUGH) != 0;
+                shown.seenThrough = (flags & Display.TextDisplay.FLAG_SEE_THROUGH) != 0;
             }
         }
-        // a text made to be read through blocks is; the first time one is asked for, its box is given to the server
-        if (!seenThrough)
+        // the first time one is asked for, its box is given to the server
+        if (!shown.seenThrough)
             WALLS.hides(player, data.id(), shown::box);
         if (ranged && shown.dark)
             draw(player, data.id(), 0F);
