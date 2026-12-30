@@ -99,7 +99,14 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
         shouldEnable = loadNMSAdapter();
         loadAPI();
 
-        this.nmsAdapter.loadLegacy();
+        // The table of legacy materials takes three seconds to compute: about 1,500 items through every data fixer.
+        // It is computed beside the startup instead of holding it: whoever needs it meanwhile waits for it, as before,
+        // and nobody ever waits for it once players are online.
+        if (shouldEnable) {
+            Thread legacyMaterials = new Thread(this.nmsAdapter::loadLegacy, "WildStacker legacy materials");
+            legacyMaterials.setDaemon(true);
+            legacyMaterials.start();
+        }
 
         if (!shouldEnable)
             log("&cThere was an error while loading the plugin.");
