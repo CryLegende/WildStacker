@@ -131,6 +131,7 @@ public final class SystemHandler implements SystemManager {
         if (stackedObject instanceof StackedEntity) {
             dataHandler.stackedEntityStore.remove(((StackedEntity) stackedObject).getLivingEntity().getEntityId());
             ((StackedEntity) stackedObject).clearFlags();
+            WStackedSpawner.forgetLinked(((StackedEntity) stackedObject).getUniqueId());
         } else if (stackedObject instanceof StackedItem)
             dataHandler.stackedItemStore.remove(((StackedItem) stackedObject).getItem().getEntityId());
         else if (stackedObject instanceof StackedSpawner)
@@ -413,6 +414,8 @@ public final class SystemHandler implements SystemManager {
 
     @Override
     public void updateLinkedEntity(LivingEntity livingEntity, LivingEntity newLivingEntity) {
+        if (!WStackedSpawner.wasLinked(livingEntity.getUniqueId()))
+            return;
         for (StackedSpawner stackedSpawner : getStackedSpawners()) {
             LivingEntity linkedEntity = ((WStackedSpawner) stackedSpawner).getRawLinkedEntity();
             if (linkedEntity != null && linkedEntity.equals(livingEntity))
@@ -865,6 +868,7 @@ public final class SystemHandler implements SystemManager {
                     if (stackedEntity != null) {
                         dataSerializer.saveEntity(stackedEntity);
                         stackedEntity.clearFlags();
+                        WStackedSpawner.forgetLinked(stackedEntity.getUniqueId());
                     }
                 } else if (entity instanceof Item) {
                     StackedItem stackedItem = dataHandler.stackedItemStore.remove(entity.getEntityId());

@@ -789,6 +789,11 @@ public final class SpawnersListener implements Listener {
             if (!plugin.getSettings().entitiesStackingEnabled || !plugin.getSettings().listenPaperPreSpawnEvent)
                 return;
 
+            // Our own spawner calls this event: seen before the block is copied
+            if (plugin.getSettings().spawnersStackingEnabled && plugin.getSystemManager().isStackedSpawner(e.getSpawnerLocation()) &&
+                    ((WStackedSpawner) plugin.getSystemManager().getStackedSpawner(e.getSpawnerLocation())).isSpawnerOverridenTick())
+                return;
+
             BlockState spawnerBlockState = e.getSpawnerLocation().getBlock().getState();
 
             if (!(spawnerBlockState instanceof CreatureSpawner))

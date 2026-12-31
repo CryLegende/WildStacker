@@ -6,6 +6,7 @@ import com.bgsoftware.wildstacker.handlers.SettingsHandler;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.component.TypedEntityData;
@@ -25,6 +26,8 @@ import org.bukkit.plugin.Plugin;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalInt;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +50,12 @@ final class ConversionSpawners {
 
     private static final Pattern PLACE = Pattern.compile("\\{([012])}");
 
+    // Les spawners déjà vus où il n'y a rien à changer. Le tour des joueurs relit les mêmes toutes les 30 s, et lire la
+    // créature d'un spawner reconstruit tout son bloc.
+    private static final int INCHANGES_MAX = 512;
+    private static final Set<DataComponentPatch> INCHANGES = ConcurrentHashMap.newKeySet();
+    private static volatile SettingsHandler reglagesDesInchanges;
+
     private ConversionSpawners() {
     }
 
@@ -58,6 +67,27 @@ final class ConversionSpawners {
     /** Le spawner que WildStacker donnerait aujourd'hui à la place de celui-ci, ou null s'il n'y a rien à changer. */
     static ItemStack convertir(ItemStack objet, Player porteur) {
         if (objet.getType() != Material.SPAWNER) return null;
+
+        SettingsHandler enService = WildStackerPlugin.getPlugin().getSettings();
+        if (reglagesDesInchanges != enService || INCHANGES.size() >= INCHANGES_MAX) {
+            INCHANGES.clear();
+            reglagesDesInchanges = enService;
+        }
+        DataComponentPatch donnees = CraftItemStack.asNMSCopy(objet).getComponentsPatch();
+        if (INCHANGES.contains(donnees)) return null;
+
+        ItemStack nouveau = calculer(objet);
+        if (nouveau == null && !ameliorationInconnue(objet)) INCHANGES.add(donnees);
+        return nouveau;
+    }
+
+    /** Un autre plugin peut créer cette amélioration plus tard : le spawner est relu au tour suivant. */
+    private static boolean ameliorationInconnue(ItemStack objet) {
+        int id = ItemUtils.getSpawnerUpgrade(objet);
+        return id != -1 && WildStackerPlugin.getPlugin().getUpgradesManager().getUpgrade(id) == null;
+    }
+
+    private static ItemStack calculer(ItemStack objet) {
 
         EntityType creature = creatureLisible(objet);
         if (creature == null) return null;

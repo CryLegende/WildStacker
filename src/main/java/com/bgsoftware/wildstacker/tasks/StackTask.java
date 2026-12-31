@@ -2,6 +2,7 @@ package com.bgsoftware.wildstacker.tasks;
 
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
+import com.bgsoftware.wildstacker.handlers.SettingsHandler;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import org.bukkit.Bukkit;
@@ -10,13 +11,22 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 public final class StackTask extends BukkitRunnable {
 
     private static WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
 
     private static BukkitTask task;
+
+    // An entity we do not stack (natural mobs...) has no stacked object: one was built, with its saved data read again, on
+    // every pass only to be thrown away. Its id is kept instead, for a limited number of passes.
+    private static final int IGNORED_PASSES = 20;
+
+    private final Set<Integer> ignoredEntities = new HashSet<>();
+    private SettingsHandler ignoredSettings;
+    private int ignoredPasses = 0;
 
     private StackTask() {
         if (plugin.getSettings().entitiesStackingEnabled && plugin.getSettings().entitiesStackInterval > 0)
@@ -30,23 +40,36 @@ public final class StackTask extends BukkitRunnable {
         new StackTask();
     }
 
+    private void forgetIgnoredEntities() {
+        if (ignoredSettings != plugin.getSettings() || ++ignoredPasses > IGNORED_PASSES) {
+            ignoredSettings = plugin.getSettings();
+            ignoredPasses = 0;
+            ignoredEntities.clear();
+        }
+    }
+
     @Override
     public void run() {
         if (Bukkit.getOnlinePlayers().size() > 0) {
-            for (World world : Bukkit.getWorlds()) {
-                try {
-                    // getLivingEntities() already returns a snapshot list, no copy into a concurrent set needed
-                    List<LivingEntity> livingEntities = world.getLivingEntities();
+            forgetIgnoredEntities();
 
-                    for (LivingEntity livingEntity : livingEntities) {
+            for (World world : Bukkit.getWorlds()) {
+                // Nothing is cached in a disabled world
+                if (plugin.getSettings().entitiesDisabledWorlds.contains(world.getName()))
+                    continue;
+
+                try {
+                    for (LivingEntity livingEntity : plugin.getNMSWorld().getLivingEntities(world, ignoredEntities::contains)) {
                         try {
                             if (!EntityUtils.isStackable(livingEntity))
                                 continue;
 
                             StackedEntity stackedEntity = WStackedEntity.of(livingEntity);
 
-                            if (!stackedEntity.isCached())
+                            if (!stackedEntity.isCached()) {
+                                ignoredEntities.add(livingEntity.getEntityId());
                                 continue;
+                            }
 
                             stackedEntity.runStackAsync(null);
                         } catch (Throwable ignored) {

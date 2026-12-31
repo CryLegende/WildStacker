@@ -14,13 +14,11 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.regex.Pattern;
 
 @SuppressWarnings({"WeakerAccess", "BooleanMethodIsAlwaysInverted"})
 public final class StackService {
 
     private static final Map<String, StackServiceWorld> stackServiceWorldMap = Maps.newConcurrentMap();
-    private static final Pattern STACKING_THREAD_NAME_PATTERN = Pattern.compile("WildStacker (Items|Entities) Stacking Thread");
 
     public static void execute(StackedObject stackedObject, StackedObject otherObject, Runnable runnable) {
         Runnable finalRunnable;
@@ -45,7 +43,7 @@ public final class StackService {
     }
 
     public static boolean isStackThread() {
-        return STACKING_THREAD_NAME_PATTERN.matcher(Thread.currentThread().getName()).find();
+        return Thread.currentThread() instanceof StackThread;
     }
 
     public static boolean canStackFromThread() {
@@ -55,6 +53,14 @@ public final class StackService {
     public static void stop() {
         stackServiceWorldMap.values().forEach(StackServiceWorld::stop);
         stackServiceWorldMap.clear();
+    }
+
+    private static final class StackThread extends Thread {
+
+        StackThread(Runnable runnable) {
+            super(runnable);
+        }
+
     }
 
     public enum StackType {
@@ -89,7 +95,7 @@ public final class StackService {
         StackServiceWorld(String world) {
             for (StackType stackType : StackType.values())
                 executorServiceMap.put(stackType, Executors.newFixedThreadPool(2,
-                        new ThreadFactoryBuilder().setNameFormat(
+                        new ThreadFactoryBuilder().setThreadFactory(StackThread::new).setNameFormat(
                                 "WildStacker " + stackType + " Stacking Thread (" + world + ")"
                         ).build()));
         }

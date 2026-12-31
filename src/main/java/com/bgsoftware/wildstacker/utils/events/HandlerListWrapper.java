@@ -40,6 +40,8 @@ public class HandlerListWrapper extends HandlerList {
     private final AtomicInteger originalThreads = new AtomicInteger();
     private final AtomicInteger trackingThreads = new AtomicInteger();
 
+    private volatile SplitListeners splitListeners;
+
     public HandlerListWrapper(HandlerList original) {
         this.injectHandlerList(original);
 
@@ -94,6 +96,27 @@ public class HandlerListWrapper extends HandlerList {
         return trackedEvents;
     }
 
+    /**
+     * Each damage event is called twice, and went through every listener both times for nothing: the first call only runs
+     * ours, the second only the others. Each call now gets its own listeners, with their own executor: there is no mode
+     * left to check for each of them.
+     */
+    @Override
+    public RegisteredListener[] getRegisteredListeners() {
+        RegisteredListener[] baked = super.getRegisteredListeners();
+
+        // The tracker answers in both modes, in the order of the full list
+        if (this.trackingThreads.get() != 0 && this.trackedEvents.get() != null)
+            return baked;
+
+        SplitListeners splitListeners = this.splitListeners;
+        if (splitListeners == null || splitListeners.baked != baked)
+            this.splitListeners = splitListeners = new SplitListeners(baked);
+
+        return this.originalThreads.get() != 0 && this.mode.get() == Mode.ORIGINAL ?
+                splitListeners.originalListeners : splitListeners.newListeners;
+    }
+
     @Override
     public synchronized void register(RegisteredListener listener) {
         EventExecutor eventExecutor = EVENT_EXECUTOR.get(listener);
@@ -116,6 +139,36 @@ public class HandlerListWrapper extends HandlerList {
         ArrayList<HandlerList> allHandlers = ALL_HANDLERS.get(null);
         allHandlers.remove(original);
         allHandlers.add(this);
+    }
+
+    private static final class SplitListeners {
+
+        // A list which changes is baked into another array
+        private final RegisteredListener[] baked;
+        private final RegisteredListener[] newListeners;
+        private final RegisteredListener[] originalListeners;
+
+        SplitListeners(RegisteredListener[] baked) {
+            this.baked = baked;
+            this.newListeners = select(baked, Mode.NEW);
+            this.originalListeners = select(baked, Mode.ORIGINAL);
+        }
+
+        private static RegisteredListener[] select(RegisteredListener[] baked, Mode mode) {
+            List<RegisteredListener> selected = new ArrayList<>(baked.length);
+            for (RegisteredListener listener : baked) {
+                EventExecutor executor = EVENT_EXECUTOR.get(listener);
+                if (executor instanceof TrackEventExecutor)
+                    continue;
+                if (!(executor instanceof WrappedEventExecutor))
+                    selected.add(listener);
+                else if (((WrappedEventExecutor) executor).callMode == mode)
+                    selected.add(new RegisteredListener(listener.getListener(), ((WrappedEventExecutor) executor).original,
+                            listener.getPriority(), listener.getPlugin(), listener.isIgnoringCancelled()));
+            }
+            return selected.toArray(new RegisteredListener[0]);
+        }
+
     }
 
     private class WrappedEventExecutor implements EventExecutor {

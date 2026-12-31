@@ -30,12 +30,17 @@ import org.bukkit.inventory.ItemStack;
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class WStackedSpawner extends WStackedHologramObject<CreatureSpawner> implements StackedSpawner {
 
     private SpawnersManageMenu spawnersManageMenu;
+    private static final Set<UUID> LINKED_ENTITIES = ConcurrentHashMap.newKeySet();
+
     private LivingEntity linkedEntity = null;
     private int spawnerUpgradeId = -1;
     private EntityType cachedEntity;
@@ -88,6 +93,19 @@ public final class WStackedSpawner extends WStackedHologramObject<CreatureSpawne
     @Override
     public void setLinkedEntity(LivingEntity linkedEntity) {
         this.linkedEntity = linkedEntity;
+        if (linkedEntity != null)
+            LINKED_ENTITIES.add(linkedEntity.getUniqueId());
+    }
+
+    /**
+     * Whether a spawner was linked to this entity. False for nearly all of them: no need to read every spawner then.
+     */
+    public static boolean wasLinked(UUID entityUUID) {
+        return LINKED_ENTITIES.contains(entityUUID);
+    }
+
+    public static void forgetLinked(UUID entityUUID) {
+        LINKED_ENTITIES.remove(entityUUID);
     }
 
     @Override

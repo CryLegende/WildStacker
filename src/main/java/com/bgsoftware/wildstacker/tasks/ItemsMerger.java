@@ -32,10 +32,15 @@ public final class ItemsMerger extends BukkitRunnable {
     public void run() {
         if (Bukkit.getOnlinePlayers().size() > 0) {
             for (World world : Bukkit.getWorlds()) {
+                // Nothing is cached in a disabled world
+                if (plugin.getSettings().itemsDisabledWorlds.contains(world.getName()))
+                    continue;
+
                 try {
-                    for (Item item : world.getEntitiesByClass(Item.class)) {
+                    for (Item item : plugin.getNMSWorld().getItems(world)) {
                         try {
-                            if (!ItemUtils.isStackable(item))
+                            // No stacked object is built, only to be thrown away, for an item we do not handle
+                            if (!ItemUtils.isStackable(item) || !ItemUtils.canBeStacked(item.getItemStack(), world))
                                 continue;
 
                             StackedItem stackedItem = WStackedItem.of(item);

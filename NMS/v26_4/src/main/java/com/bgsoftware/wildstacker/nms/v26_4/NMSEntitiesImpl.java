@@ -12,6 +12,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
@@ -71,8 +74,10 @@ import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.AbstractNMSEntities {
 
@@ -378,6 +383,55 @@ public class NMSEntitiesImpl extends com.bgsoftware.wildstacker.nms.v26_4.Abstra
     private static ClientboundAddEntityPacket getAddEntityPacketForEntity(Entity entity) {
         BlockPos blockPos = new BlockPos(entity.getBlockX(), entity.getBlockY(), entity.getBlockZ());
         return new ClientboundAddEntityPacket(entity, 0, blockPos);
+    }
+
+
+    // Stack names only differ by their amount, and each new amount was a new text to parse. The text is parsed once with
+    // a mark in place of its first number, then each name puts its number back.
+    private static final char NUMBER_MARK = '\uE000';
+    private static final int NAME_SHAPES_MAX = 4096;
+    private static final Map<String, Component> NAME_SHAPES = new ConcurrentHashMap<>();
+
+    @Override
+    protected Component parseName(String name) {
+        int start = -1, end = -1;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '\u00A7' && i + 1 < name.length() && name.charAt(i + 1) != c) {
+                i++; // the character after it is a color
+            } else if (c >= '0' && c <= '9') {
+                start = i;
+                for (end = i + 1; end < name.length() && name.charAt(end) >= '0' && name.charAt(end) <= '9'; )
+                    end++;
+                break;
+            }
+        }
+
+        // With a dot or a slash, the number may be a part of a link
+        if (start < 0 || name.indexOf('.') >= 0 || name.indexOf('/') >= 0 || name.indexOf(NUMBER_MARK) >= 0)
+            return super.parseName(name);
+
+        String shape = name.substring(0, start) + NUMBER_MARK + name.substring(end);
+        Component parsedShape = NAME_SHAPES.get(shape);
+        if (parsedShape == null) {
+            parsedShape = super.parseName(shape);
+            if (parsedShape == null)
+                return null;
+            if (NAME_SHAPES.size() >= NAME_SHAPES_MAX)
+                NAME_SHAPES.clear();
+            NAME_SHAPES.put(shape, parsedShape);
+        }
+
+        MutableComponent component = Component.empty().setStyle(parsedShape.getStyle());
+        for (Component part : parsedShape.getSiblings()) {
+            if (part.getContents() instanceof PlainTextContents contents && contents.text().indexOf(NUMBER_MARK) >= 0) {
+                component.append(Component.literal(contents.text().replace(String.valueOf(NUMBER_MARK),
+                        name.substring(start, end))).setStyle(part.getStyle()));
+            } else {
+                component.append(part);
+            }
+        }
+        return component;
     }
 
 }

@@ -7,11 +7,14 @@ import com.bgsoftware.wildstacker.utils.data.structures.Location2ObjectMap;
 import org.bukkit.Location;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -22,8 +25,9 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
     private final Location2ObjectMap<T> store = new Location2ObjectMap<>();
     private final ReadWriteLock storeLock = new ReentrantReadWriteLock();
 
-    private final Chunk2ObjectMap<Set<T>> storeByChunks = new Chunk2ObjectMap<>();
-    private final ReadWriteLock storeByChunksLock = new ReentrantReadWriteLock();
+    // Read for every chunk sent to or dropped by every player, and nearly always empty there: reads take no lock.
+    // The lists are never modified, a change puts a new list in their place.
+    private final Map<String, Map<Long, List<T>>> storeByChunks = new ConcurrentHashMap<>();
 
     private final Chunk2ObjectMap<Set<U>> unloadedStore = new Chunk2ObjectMap<>();
     private final ReadWriteLock unloadedStoreLock = new ReentrantReadWriteLock();
@@ -64,13 +68,12 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
     private void storeChunkInternal(Location location, T object) {
         String worldName = location.getWorld().getName();
         long packedPos = ChunkPosition.getPackedPos(location.getBlockX() >> 4, location.getBlockZ() >> 4);
-        try {
-            this.storeByChunksLock.writeLock().lock();
-            this.storeByChunks.computeIfAbsent(worldName, packedPos, LinkedHashSet::new)
-                    .add(object);
-        } finally {
-            this.storeByChunksLock.writeLock().unlock();
-        }
+        this.storeByChunks.computeIfAbsent(worldName, n -> new ConcurrentHashMap<>()).compute(packedPos, (pos, current) -> {
+            List<T> objects = current == null ? new ArrayList<>(1) : new ArrayList<>(current);
+            objects.remove(object);
+            objects.add(object);
+            return objects;
+        });
     }
 
     @Nullable
@@ -92,15 +95,14 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
     private void removeChunkInternal(Location location, T object) {
         String worldName = location.getWorld().getName();
         long packedPos = ChunkPosition.getPackedPos(location.getBlockX() >> 4, location.getBlockZ() >> 4);
-        try {
-            this.storeByChunksLock.writeLock().lock();
-            Set<T> chunkObjects = this.storeByChunks.get(worldName, packedPos);
-            if (chunkObjects != null && chunkObjects.remove(object) && chunkObjects.isEmpty()) {
-                this.storeByChunks.remove(worldName, packedPos);
-            }
-        } finally {
-            this.storeByChunksLock.writeLock().unlock();
-        }
+        Map<Long, List<T>> worldChunks = this.storeByChunks.get(worldName);
+        if (worldChunks == null)
+            return;
+        worldChunks.computeIfPresent(packedPos, (pos, current) -> {
+            List<T> objects = new ArrayList<>(current);
+            objects.remove(object);
+            return objects.isEmpty() ? null : objects;
+        });
     }
 
     public void storeUnloaded(U unloaded) {
@@ -173,12 +175,8 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
     }
 
     public List<T> getAllFromChunk(String worldName, int x, int z) {
-        if (this.storeByChunks.isEmpty())
-            return Collections.emptyList();
-
-        List<T> all = new LinkedList<>();
-        collectFromChunk(worldName, x, z, all);
-        return all;
+        List<T> chunkObjects = getChunkObjects(worldName, x, z);
+        return chunkObjects == null ? Collections.emptyList() : new ArrayList<>(chunkObjects);
     }
 
     /**
@@ -232,19 +230,15 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
     }
 
     public void collectFromChunk(String worldName, int x, int z, List<? super T> list) {
-        if (this.storeByChunks.isEmpty())
-            return;
+        List<T> chunkObjects = getChunkObjects(worldName, x, z);
+        if (chunkObjects != null)
+            list.addAll(chunkObjects);
+    }
 
-        long packedPos = ChunkPosition.getPackedPos(x, z);
-
-        try {
-            this.storeByChunksLock.readLock().lock();
-            Set<T> chunkObjects = this.storeByChunks.get(worldName, packedPos);
-            if (chunkObjects != null)
-                list.addAll(chunkObjects);
-        } finally {
-            this.storeByChunksLock.readLock().unlock();
-        }
+    @Nullable
+    private List<T> getChunkObjects(String worldName, int x, int z) {
+        Map<Long, List<T>> worldChunks = this.storeByChunks.get(worldName);
+        return worldChunks == null ? null : worldChunks.get(ChunkPosition.getPackedPos(x, z));
     }
 
 }

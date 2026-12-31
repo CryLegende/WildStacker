@@ -557,6 +557,9 @@ public abstract class AbstractNMSEntities implements NMSEntities {
             mob.spawnAnim();
     }
 
+    // Per thread: items are picked up on several region threads at once
+    private static final ThreadLocal<boolean[]> PICKUP_RETRY = ThreadLocal.withInitial(() -> new boolean[1]);
+
     @Override
     public boolean handleItemPickup(org.bukkit.entity.LivingEntity bukkitLivingEntity, StackedItem stackedItem, int remaining) {
         LivingEntity livingEntity = ((CraftLivingEntity) bukkitLivingEntity).getHandle();
@@ -640,9 +643,19 @@ public abstract class AbstractNMSEntities implements NMSEntities {
         int pickupCount = originalItemCount - (pickupItem.isAlive() ? pickupItem.getItem().getCount() : 0);
 
         if (pickupCount > 0) {
-            stackedItem.decreaseStackAmount(pickupCount, true);
+            // A large stack is picked up one regular stack at a time: its name is only built once all of them are taken
+            stackedItem.decreaseStackAmount(pickupCount, !retryPickup);
             if (retryPickup) {
-                handleItemPickup(bukkitLivingEntity, stackedItem, 0);
+                boolean firstPickup = !PICKUP_RETRY.get()[0];
+                try {
+                    PICKUP_RETRY.get()[0] = true;
+                    handleItemPickup(bukkitLivingEntity, stackedItem, 0);
+                } finally {
+                    if (firstPickup)
+                        PICKUP_RETRY.get()[0] = false;
+                }
+                if (firstPickup && itemEntity.isAlive() && stackedItem.getStackAmount() > 0)
+                    stackedItem.updateName();
             } else {
                 itemEntity.setDefaultPickUpDelay();
             }
@@ -790,6 +803,10 @@ public abstract class AbstractNMSEntities implements NMSEntities {
     private static final int NAME_COMPONENTS_MAX = 4096;
     private static final Map<String, Component> NAME_COMPONENTS = new java.util.concurrent.ConcurrentHashMap<>();
 
+    protected Component parseName(String name) {
+        return ${CRAFTBUKKIT_PACKAGE}.util.CraftChatMessage.fromStringOrNull(name);
+    }
+
     @Override
     public void setCustomName(org.bukkit.entity.Entity entity, String name) {
         if (name == null || name.isEmpty() || name.length() > 256 || !(entity instanceof CraftEntity)) {
@@ -799,7 +816,7 @@ public abstract class AbstractNMSEntities implements NMSEntities {
 
         Component component = NAME_COMPONENTS.get(name);
         if (component == null) {
-            component = ${CRAFTBUKKIT_PACKAGE}.util.CraftChatMessage.fromStringOrNull(name);
+            component = parseName(name);
             if (component == null) {
                 entity.setCustomName(name);
                 return;

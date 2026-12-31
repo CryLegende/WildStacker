@@ -6,6 +6,7 @@ import com.bgsoftware.wildstacker.api.enums.StackResult;
 import com.bgsoftware.wildstacker.api.enums.UnstackResult;
 import com.bgsoftware.wildstacker.api.objects.StackedItem;
 import com.bgsoftware.wildstacker.api.objects.StackedObject;
+import com.bgsoftware.wildstacker.handlers.SettingsHandler;
 import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntitiesGetter;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
@@ -26,6 +27,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.Map;
 import java.util.Optional;
@@ -43,6 +45,8 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
     private String mmoItemName = null;
     // Whether the amount was only read from the entity, and never set by a merge, a pickup, the database or the API.
     private volatile boolean amountReadFromEntity = true;
+    // What the last name was built from. The name is built again only when one of them changes.
+    private volatile BuiltName builtName = null;
 
     public WStackedItem(Item item) {
         this(item, item.getItemStack().getAmount());
@@ -102,7 +106,11 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
         amountReadFromEntity = false;
         super.onStackAmountChange(newStackAmount);
         if (newStackAmount > 0) {
-            ItemStack itemStack = object.getItemStack().clone();
+            ItemStack itemStack = object.getItemStack();
+            // A stack above its regular size shows the same full item whatever its amount
+            if (newStackAmount >= itemStack.getMaxStackSize() && itemStack.getAmount() == itemStack.getMaxStackSize())
+                return;
+            itemStack = itemStack.clone();
             itemStack.setAmount(Math.min(itemStack.getMaxStackSize(), newStackAmount));
             if (itemStack.getType() != Material.AIR && itemStack.getAmount() > 0)
                 object.setItemStack(itemStack);
@@ -173,6 +181,19 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
         if (!plugin.getSettings().itemsStackingEnabled || !ItemUtils.canPickup(object) || ServerVersion.isLessThan(ServerVersion.v1_8))
             return;
 
+        // The items pass comes here every second and a half for each item which found nobody to stack with
+        BuiltName builtName = this.builtName;
+        if (builtName != null && builtName.settings == plugin.getSettings() && builtName.amount == getStackAmount() &&
+                builtName.itemStack.isSimilar(object.getItemStack())) {
+            Executor.sync(() -> {
+                if (builtName.name != null)
+                    setCustomName(builtName.name);
+                setCustomNameVisible(builtName.name != null);
+            });
+            return;
+        }
+
+        SettingsHandler settings = plugin.getSettings();
         ItemStack itemStack = getItemStack();
 
         boolean mmoItem = !plugin.getNMSAdapter().getTag(itemStack, "MMOITEMS_ITEM_TYPE", String.class, "NULL").equals("NULL");
@@ -190,7 +211,8 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
 
         if (updateName) {
             String cachedDisplayName = mmoItem && mmoItemName != null ? mmoItemName : ItemUtils.getFormattedType(itemStack);
-            String displayName = itemStack.hasItemMeta() && itemStack.getItemMeta().hasDisplayName() ? itemStack.getItemMeta().getDisplayName() : cachedDisplayName;
+            ItemMeta itemMeta = itemStack.hasItemMeta() ? itemStack.getItemMeta() : null;
+            String displayName = itemMeta != null && itemMeta.hasDisplayName() ? itemMeta.getDisplayName() : cachedDisplayName;
 
             if (plugin.getSettings().itemsDisplayEnabled)
                 cachedDisplayName = displayName;
@@ -201,6 +223,10 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
         }
 
         String CUSTOM_NAME = customName;
+
+        // The builder reads the amount again: a name built while it changed is not kept
+        this.builtName = mmoItem || amount != getStackAmount() ? null :
+                new BuiltName(itemStack, settings, amount, updateName ? customName : null);
 
         Executor.sync(() -> {
             if (updateName) {
@@ -409,11 +435,7 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
             return;
         }
 
-        Location itemLocation = getItem().getLocation();
-        Optional<StackedItem> itemOptional = EntitiesGetter.getNearbyEntities(itemLocation, range, ItemUtils::isStackable)
-                .map(entity -> WStackedItem.ofBypass((Item) entity))
-                .filter(stackedItem -> runStackCheck(stackedItem) == StackCheckResult.SUCCESS)
-                .findFirst();
+        Optional<StackedItem> itemOptional = findStackTarget(range);
 
         if (itemOptional.isPresent()) {
             runStackAsync(itemOptional.get(), stackResult -> {
@@ -433,6 +455,24 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
             if (result != null)
                 result.accept(Optional.empty());
         }
+    }
+
+    private Optional<StackedItem> findStackTarget(int range) {
+        // What runStackCheck refuses whatever the other item is: no need to look around
+        if (canGetStacked(0) != StackCheckResult.SUCCESS || isRemoved() || object.isDead() ||
+                (!plugin.getSettings().itemsMaxPickupDelay && !ItemUtils.canPickup(object)))
+            return Optional.empty();
+
+        Optional<Item> nearbyItem = plugin.getNMSWorld().findNearbyItem(object, range, item -> ItemUtils.isStackable(item) &&
+                runStackCheck(WStackedItem.ofBypass(item)) == StackCheckResult.SUCCESS);
+
+        if (nearbyItem != null)
+            return nearbyItem.map(WStackedItem::ofBypass);
+
+        return EntitiesGetter.getNearbyEntities(object.getLocation(), range, ItemUtils::isStackable)
+                .map(entity -> WStackedItem.ofBypass((Item) entity))
+                .filter(stackedItem -> runStackCheck(stackedItem) == StackCheckResult.SUCCESS)
+                .findFirst();
     }
 
     @Override
@@ -466,6 +506,25 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
             return 0;
 
         return additionalItems.values().iterator().next().getAmount();
+    }
+
+    /**
+     * The last name built, with everything it was built from. Published in one write: several threads can build it.
+     */
+    private static final class BuiltName {
+
+        private final ItemStack itemStack;
+        private final SettingsHandler settings;
+        private final int amount;
+        private final String name;
+
+        private BuiltName(ItemStack itemStack, SettingsHandler settings, int amount, String name) {
+            this.itemStack = itemStack;
+            this.settings = settings;
+            this.amount = amount;
+            this.name = name;
+        }
+
     }
 
 }

@@ -6,8 +6,7 @@ import org.bukkit.entity.Entity;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReadWriteLock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 @SuppressWarnings("unchecked")
 public final class EntityStorage {
@@ -86,45 +85,24 @@ public final class EntityStorage {
 
     private static class FlagsMap {
 
-        private final ReadWriteLock lock = new ReentrantReadWriteLock();
-        private final Object[] values = new Object[EntityFlag.values().length];
-
-        public Object get(EntityFlag entityFlag) {
-            return getOrDefault(entityFlag, null);
-        }
+        // One slot per flag: each read or write is a single volatile access, no lock per entity.
+        private final AtomicReferenceArray<Object> values = new AtomicReferenceArray<>(EntityFlag.values().length);
 
         public Object getOrDefault(EntityFlag entityFlag, Object defaultValue) {
-            try {
-                lock.readLock().lock();
-                Object value = values[entityFlag.ordinal()];
-                return value == null ? defaultValue : value;
-            } finally {
-                lock.readLock().unlock();
-            }
+            Object value = values.get(entityFlag.ordinal());
+            return value == null ? defaultValue : value;
         }
 
         public boolean containsKey(EntityFlag entityFlag) {
-            try {
-                lock.readLock().lock();
-                return values[entityFlag.ordinal()] != null;
-            } finally {
-                lock.readLock().unlock();
-            }
+            return values.get(entityFlag.ordinal()) != null;
         }
 
-        public Object put(EntityFlag entityFlag, Object value) {
-            try {
-                lock.writeLock().lock();
-                Object oldValue = values[entityFlag.ordinal()];
-                values[entityFlag.ordinal()] = value;
-                return oldValue;
-            } finally {
-                lock.writeLock().unlock();
-            }
+        public void put(EntityFlag entityFlag, Object value) {
+            values.set(entityFlag.ordinal(), value);
         }
 
         public Object remove(EntityFlag entityFlag) {
-            return put(entityFlag, null);
+            return values.get(entityFlag.ordinal()) == null ? null : values.getAndSet(entityFlag.ordinal(), null);
         }
 
     }

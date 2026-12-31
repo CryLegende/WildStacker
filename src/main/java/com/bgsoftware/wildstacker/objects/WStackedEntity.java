@@ -676,6 +676,23 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
             return;
         }
 
+        int minimumStackSize = GeneralUtils.get(plugin.getSettings().minimumRequiredEntities, this, 1);
+
+        // Only the first neighbour is used, unless a minimum amount asks to count all of them. The check of a stack-down
+        // entity stacks by itself: it keeps the full list.
+        if (minimumStackSize <= 2 && !plugin.getSettings().stackDownEnabled) {
+            Optional<LivingEntity> nearbyEntity = plugin.getNMSWorld().findNearbyEntity(object, range, entity ->
+                    EntityUtils.isStackable(entity) && runStackCheck(WStackedEntity.of(entity)) == StackCheckResult.SUCCESS);
+
+            if (nearbyEntity != null) {
+                if (nearbyEntity.isPresent())
+                    stackIntoNearby(WStackedEntity.of(nearbyEntity.get()), result);
+                else if (result != null)
+                    result.accept(Optional.empty());
+                return;
+            }
+        }
+
         // Only same-type neighbours can pass runStackCheck (areSimilar), so no stacked object is built for the others.
         EntityType entityType = object.getType();
         List<StackedEntity> nearbyEntities = EntitiesGetter.getNearbyEntities(entityLocation, range,
@@ -684,7 +701,6 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
                 .collect(Collectors.toList());
 
         if (!nearbyEntities.isEmpty()) {
-            int minimumStackSize = GeneralUtils.get(plugin.getSettings().minimumRequiredEntities, this, 1);
             StackedEntity targetEntity = nearbyEntities.get(0);
 
             if (minimumStackSize > 2) {
@@ -703,20 +719,24 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
                 nearbyEntities.forEach(nearbyEntity -> nearbyEntity.runStackAsync(targetEntity, null));
             }
 
-            runStackAsync(targetEntity, stackResult -> {
-                if (stackResult != StackResult.SUCCESS) {
-                    updateName();
-                    if (result != null)
-                        result.accept(Optional.empty());
-                } else {
-                    if (result != null)
-                        result.accept(Optional.of(targetEntity.getLivingEntity()));
-                }
-            });
+            stackIntoNearby(targetEntity, result);
         } else {
             if (result != null)
                 result.accept(Optional.empty());
         }
+    }
+
+    private void stackIntoNearby(StackedEntity targetEntity, @Nullable Consumer<Optional<LivingEntity>> result) {
+        runStackAsync(targetEntity, stackResult -> {
+            if (stackResult != StackResult.SUCCESS) {
+                updateName();
+                if (result != null)
+                    result.accept(Optional.empty());
+            } else {
+                if (result != null)
+                    result.accept(Optional.of(targetEntity.getLivingEntity()));
+            }
+        });
     }
 
     @Override

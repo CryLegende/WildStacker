@@ -14,9 +14,11 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.SpawnData;
@@ -43,6 +45,18 @@ public class StackedBaseSpawner extends com.bgsoftware.wildstacker.nms.v26_4.spa
 
     public StackedBaseSpawner(SpawnerBlockEntity spawnerBlockEntity, StackedSpawner stackedSpawner) {
         super(spawnerBlockEntity, stackedSpawner);
+    }
+
+    // Same answer as Level#hasNearbyAlivePlayerThatAffectsSpawning, with the distance first: it rules out nearly every
+    // player, and each spawner asks for all of them.
+    @Override
+    protected boolean hasNearbyPlayer(ServerLevel serverLevel, double x, double y, double z, double range) {
+        double maxDistance = range < 0 ? Double.MAX_VALUE : range * range;
+        for (Player player : serverLevel.players()) {
+            if (player.distanceToSqr(x, y, z) < maxDistance && EntitySelector.PLAYER_AFFECTS_SPAWNING.test(player))
+                return true;
+        }
+        return false;
     }
 
     @Override

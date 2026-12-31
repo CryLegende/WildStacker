@@ -7,6 +7,7 @@ import com.bgsoftware.wildstacker.api.enums.StackSplit;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
 import com.bgsoftware.wildstacker.api.objects.StackedItem;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
+import com.bgsoftware.wildstacker.objects.WStackedSpawner;
 import com.bgsoftware.wildstacker.utils.Random;
 import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntitiesGetter;
@@ -746,6 +747,7 @@ public final class EntitiesListener implements Listener {
     // Handle entity removed from world.
     public void handleEntityRemove(Entity entity) {
         if (EntityUtils.isStackable(entity)) {
+            WStackedSpawner.forgetLinked(entity.getUniqueId());
             StackedEntity stackedEntity = plugin.getDataHandler().stackedEntityStore.remove(entity.getEntityId());
             if (stackedEntity != null)
                 plugin.getSystemManager().saveEntity(stackedEntity);
