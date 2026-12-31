@@ -41,6 +41,8 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
     private final UUID cachedUUID;
     private final int cachedEntityId;
     private String mmoItemName = null;
+    // Whether the amount was only read from the entity, and never set by a merge, a pickup, the database or the API.
+    private volatile boolean amountReadFromEntity = true;
 
     public WStackedItem(Item item) {
         this(item, item.getItemStack().getAmount());
@@ -78,8 +80,26 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
         return object.getWorld();
     }
 
+    /**
+     * Called once the item spawns for good. A plugin may have asked for the amount of this item earlier in the same
+     * event, and another one changed its stack since: the entity is right, not what was read then. An item spawned above
+     * its regular size is taken as a stack: the entity goes back to a regular size, as the game loses items above 99
+     * when it saves them.
+     */
+    public void readSpawnedAmount() {
+        if (!amountReadFromEntity)
+            return;
+
+        ItemStack itemStack = object.getItemStack();
+        int amount = itemStack.getAmount();
+
+        if (amount != getStackAmount() || amount > itemStack.getMaxStackSize())
+            setStackAmount(amount, false);
+    }
+
     @Override
     public void onStackAmountChange(int newStackAmount) {
+        amountReadFromEntity = false;
         super.onStackAmountChange(newStackAmount);
         if (newStackAmount > 0) {
             ItemStack itemStack = object.getItemStack().clone();

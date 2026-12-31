@@ -42,7 +42,11 @@ public class StackedItemStore extends AbstractEntityDataStore<StackedItem> {
 
         // We want to update the item's size if it's above max stack size.
         // We do it here so item will not be saved.
-        if (stackedItem.getStackAmount() > stackedItem.getItemStack().getMaxStackSize())
+        // Not while the item spawns: another plugin may be asking for its amount before the others have seen the entity,
+        // and ItemsListener#onItemSpawn does it at the end. Nor for an item we do not handle: this object is thrown away,
+        // and the amount above the regular size with it.
+        if (stackedItem.isCached() && stackedItem.getItem().isValid() &&
+                stackedItem.getStackAmount() > stackedItem.getItemStack().getMaxStackSize())
             stackedItem.setStackAmount(stackedItem.getStackAmount(), false);
     }
 

@@ -75,6 +75,8 @@ public final class ItemsListener implements Listener {
         if (!stackedItem.isCached())
             return;
 
+        ((WStackedItem) stackedItem).readSpawnedAmount();
+
         EntitiesGetter.handleEntitySpawn(e.getEntity());
 
         int limit = stackedItem.getStackLimit();
