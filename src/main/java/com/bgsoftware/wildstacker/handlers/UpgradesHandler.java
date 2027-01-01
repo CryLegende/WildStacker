@@ -19,7 +19,7 @@ public final class UpgradesHandler implements UpgradesManager {
     private final Map<Integer, SpawnerUpgrade> spawnerUpgradesById = Maps.newConcurrentMap();
 
     private final Set<SpawnerUpgrade> rootUpgrades = Collections.newSetFromMap(new ConcurrentHashMap<>());
-    private SpawnerUpgrade GLOBAL_UPGRADE = new WSpawnerUpgrade("Default", -1);
+    private volatile SpawnerUpgrade GLOBAL_UPGRADE = new WSpawnerUpgrade("Default", -1);
 
     @Override
     public SpawnerUpgrade createUpgrade(String name, int upgradeId) {
@@ -75,8 +75,15 @@ public final class UpgradesHandler implements UpgradesManager {
 
     @Override
     public SpawnerUpgrade getDefaultUpgrade(EntityType entityType) {
-        return entityType == null ? GLOBAL_UPGRADE : rootUpgrades.stream().filter(_spawnerUpgrade ->
-                _spawnerUpgrade.isEntityAllowed(entityType)).findFirst().orElse(GLOBAL_UPGRADE);
+        // Asked for at each stacking check: almost always without any root upgrade
+        if (entityType != null && !rootUpgrades.isEmpty()) {
+            for (SpawnerUpgrade rootUpgrade : rootUpgrades) {
+                if (rootUpgrade.isEntityAllowed(entityType))
+                    return rootUpgrade;
+            }
+        }
+
+        return GLOBAL_UPGRADE;
     }
 
     @Override
@@ -86,8 +93,10 @@ public final class UpgradesHandler implements UpgradesManager {
 
     @Override
     public void removeUpgrade(SpawnerUpgrade spawnerUpgrade) {
-        if (!spawnerUpgrade.isDefault())
+        if (!spawnerUpgrade.isDefault()) {
             spawnerUpgrades.remove(spawnerUpgrade.getName().toLowerCase());
+            spawnerUpgradesById.remove(spawnerUpgrade.getId());
+        }
     }
 
     @Override

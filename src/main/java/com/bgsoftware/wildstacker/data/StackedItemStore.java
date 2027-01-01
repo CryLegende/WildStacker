@@ -37,7 +37,7 @@ public class StackedItemStore extends AbstractEntityDataStore<StackedItem> {
 
             stackedItem.setCustomName(DataSerializer.stripData(stackedItem.getCustomName()));
         } else {
-            plugin.getSystemManager().getDataSerializer().loadItem(stackedItem);
+            plugin.getSystemManager().loadItem(stackedItem);
         }
 
         // We want to update the item's size if it's above max stack size.

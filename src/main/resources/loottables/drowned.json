@@ -18,7 +18,7 @@
       "lootingChance": 1,
       "items": [
         {
-          "type": "GOLD_INGOT",
+          "type": "COPPER_INGOT",
           "chance": 100,
           "min": 1,
           "max": 1

@@ -23,6 +23,20 @@
           "looting": true
         }
       ]
+    },
+    {
+      "chance": 100,
+      "killer": [
+        "FIREBALL"
+      ],
+      "items": [
+        {
+          "type": "MUSIC_DISC_TEARS",
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        }
+      ]
     }
   ]
 }

@@ -1,9 +1,7 @@
 package com.bgsoftware.wildstacker.utils.items;
 
-import com.bgsoftware.common.reflection.ReflectMethod;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.upgrades.SpawnerUpgrade;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
 import com.bgsoftware.wildstacker.utils.legacy.Materials;
@@ -27,46 +25,14 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.inventory.meta.SpawnEggMeta;
 import org.bukkit.util.Vector;
 
 import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.OptionalInt;
-import java.util.UUID;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 public final class ItemUtils {
-
-    private static final ReflectMethod<EquipmentSlot> PLAYER_INTERACT_EVENT_GET_HAND = new ReflectMethod<>(
-            PlayerInteractEvent.class, "getHand");
-    private static final ReflectMethod<EquipmentSlot> BLOCK_PLACE_EVENT_GET_HAND = new ReflectMethod<>(
-            BlockPlaceEvent.class, "getHand");
-    private static final ReflectMethod<EquipmentSlot> PLAYER_INTERACT_ENTITY_EVENT_GET_HAND = new ReflectMethod<>(
-            PlayerInteractEntityEvent.class, "getHand");
-    private static final ReflectMethod<EquipmentSlot> PLAYER_BUCKET_EVENT_GET_HAND = new ReflectMethod<>(
-            PlayerBucketEvent.class, "getHand");
-    private static final ReflectMethod<ItemStack> PLAYER_INVENTORY_GET_ITEM_IN_OFFHAND = new ReflectMethod<>(
-            PlayerInventory.class, "getItemInOffHand");
-    private static final ReflectMethod<ItemStack> PLAYER_INVENTORY_SET_ITEM_IN_OFFHAND = new ReflectMethod<>(
-            PlayerInventory.class, "setItemInOffHand", ItemStack.class);
-    private static final ReflectMethod<Item> WORLD_DROP_ITEM = new ReflectMethod<>(
-            World.class, "dropItem", Location.class, ItemStack.class, Consumer.class);
-    private static final ReflectMethod<Void> ITEM_SET_OWNER = new ReflectMethod<>(
-            Item.class, "setOwner", UUID.class);
-
-    private static final Pattern LEGACY_PATTERN = Pattern.compile("LEGACY_");
-
-    private static final EquipmentSlot OFF_HAND_EQUIPMENT_SLOT = ((Supplier<EquipmentSlot>) () -> {
-        try {
-            return EquipmentSlot.valueOf("OFF_HAND");
-        } catch (IllegalArgumentException error) {
-            return null;
-        }
-    }).get();
 
     private static final WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
     private static final int MAX_PICKUP_DELAY = 32767;
@@ -80,11 +46,6 @@ public final class ItemUtils {
     public static void addItem(ItemStack itemStack, Inventory inventory, Location location) {
         HashMap<Integer, ItemStack> additionalItems = inventory.addItem(itemStack);
 
-        if (Materials.isBucket(itemStack.getType()))
-            stackBucket(itemStack, inventory);
-        if (Materials.isSoup(itemStack))
-            stackStew(itemStack, inventory);
-
         if (location != null && !additionalItems.isEmpty()) {
             for (ItemStack additional : additionalItems.values())
                 dropItem(additional, location);
@@ -97,18 +58,13 @@ public final class ItemUtils {
      * its real amount.
      */
     public static void giveItem(ItemStack itemStack, Player player) {
-        if (!WORLD_DROP_ITEM.isValid() || !ITEM_SET_OWNER.isValid()) {
-            addItem(itemStack, player.getInventory(), player.getLocation());
-            return;
-        }
-
         for (ItemStack additional : player.getInventory().addItem(itemStack).values()) {
             int maxStackSize = Math.max(1, additional.getMaxStackSize());
             for (int amount = additional.getAmount(); amount > 0; amount -= maxStackSize) {
                 ItemStack stack = additional.clone();
                 stack.setAmount(Math.min(maxStackSize, amount));
-                WORLD_DROP_ITEM.invoke(player.getWorld(), player.getLocation(), stack, (Consumer<Item>) item -> {
-                    ITEM_SET_OWNER.invoke(item, player.getUniqueId());
+                player.getWorld().dropItem(player.getLocation(), stack, item -> {
+                    item.setOwner(player.getUniqueId());
                     item.setPickupDelay(0);
                     item.setVelocity(new Vector());
                 });
@@ -179,43 +135,11 @@ public final class ItemUtils {
         return plugin.getProviders().getSpawnersProvider().getSpawnerItem(entityType, amount, spawnerUpgrade);
     }
 
-    @SuppressWarnings("deprecation")
     public static EntityTypes getEntityType(ItemStack itemStack) {
-        if (!Materials.isValidAndSpawnEgg(itemStack))
+        if (!Materials.isSpawnEgg(itemStack))
             throw new IllegalArgumentException("Only spawn-eggs can be used in ItemUtil#getEntityType");
 
-        try {
-            if (ServerVersion.isLegacy()) {
-                try {
-                    SpawnEggMeta spawnEggMeta = (SpawnEggMeta) itemStack.getItemMeta();
-                    return spawnEggMeta.getSpawnedType() == null ? EntityTypes.PIG : EntityTypes.fromName(spawnEggMeta.getSpawnedType().name());
-                } catch (NoClassDefFoundError error) {
-                    return EntityTypes.fromName(EntityType.fromId(itemStack.getDurability()).name());
-                }
-            } else {
-                return Materials.getSpawnEgg(itemStack.getType());
-            }
-        } catch (NullPointerException ex) {
-            return null;
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    public static void setEntityType(ItemStack itemStack, EntityType entityType) {
-        if (!Materials.isValidAndSpawnEgg(itemStack))
-            throw new IllegalArgumentException("Only spawn-eggs can be used in ItemUtil#getEntityType");
-
-        if (ServerVersion.isLegacy()) {
-            try {
-                SpawnEggMeta spawnEggMeta = (SpawnEggMeta) itemStack.getItemMeta();
-                spawnEggMeta.setSpawnedType(entityType);
-                itemStack.setItemMeta(spawnEggMeta);
-            } catch (NoClassDefFoundError error) {
-                itemStack.setDurability(entityType.getTypeId());
-            }
-        } else {
-            itemStack.setType(Materials.getSpawnEgg(entityType));
-        }
+        return Materials.getEntityType(itemStack.getType());
     }
 
     public static ItemStack getItemNMSEntityType(EntityType entityType) {
@@ -229,7 +153,7 @@ public final class ItemUtils {
     }
 
     public static String getFormattedType(ItemStack itemStack) {
-        String typeName = LEGACY_PATTERN.matcher(itemStack.getType().name()).replaceAll("");
+        String typeName = itemStack.getType().name();
 
         String customName = plugin.getSettings().customNames.get(typeName);
         if (customName != null)
@@ -242,107 +166,34 @@ public final class ItemUtils {
         return EntityUtils.getFormattedType(typeName);
     }
 
-    public static void stackBucket(ItemStack bucket, Inventory inventory) {
-        if (plugin.getSettings().bucketsStackerEnabled)
-            stackItems(bucket, inventory, plugin.getSettings().bucketsMaxStack);
-    }
-
-    public static void stackStew(ItemStack stew, Inventory inventory) {
-        if (plugin.getSettings().stewsStackingEnabled)
-            stackItems(stew, inventory, plugin.getSettings().stewsMaxStack);
-    }
-
-    private static void stackItems(ItemStack item, Inventory inventory, int maxStack) {
-        int amountOfItems = 0;
-        int slotToSetFirstItem = -1;
-
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            ItemStack itemStack = inventory.getItem(slot);
-            if (itemStack != null && itemStack.isSimilar(item)) {
-                if (slotToSetFirstItem == -1)
-                    slotToSetFirstItem = slot;
-                amountOfItems += itemStack.getAmount();
-                inventory.setItem(slot, new ItemStack(Material.AIR));
-            }
-        }
-
-        updateInventory(inventory);
-
-        ItemStack cloned = item.clone();
-        cloned.setAmount(maxStack);
-
-        for (int i = 0; i < amountOfItems / maxStack; i++) {
-            if (slotToSetFirstItem != -1) {
-                inventory.setItem(slotToSetFirstItem, cloned);
-                slotToSetFirstItem = -1;
-            } else {
-                inventory.addItem(cloned);
-            }
-        }
-
-        if (amountOfItems % maxStack > 0) {
-            cloned.setAmount(amountOfItems % maxStack);
-            if (slotToSetFirstItem != -1) {
-                inventory.setItem(slotToSetFirstItem, cloned);
-            } else {
-                inventory.addItem(cloned);
-            }
-        }
-
-        updateInventory(inventory);
-    }
-
     public static ItemStack getFromBlock(Block block) {
-        ItemStack itemStack = ServerVersion.isLegacy() ? block.getState().getData().toItemStack(1) : new ItemStack(block.getType());
-        if (plugin.getNMSWorld().isRotatable(block))
-            itemStack.setDurability((short) 0);
-        return itemStack;
-    }
-
-    private static void updateInventory(Inventory inventory) {
-        inventory.getViewers().stream().filter(humanEntity -> humanEntity instanceof Player)
-                .forEach(player -> ((Player) player).updateInventory());
+        return new ItemStack(block.getType());
     }
 
     public static EquipmentSlot getHand(Event event) {
-        ReflectMethod<EquipmentSlot> getHandMethod;
+        if (event instanceof PlayerInteractEvent)
+            return ((PlayerInteractEvent) event).getHand();
+        else if (event instanceof PlayerInteractEntityEvent)
+            return ((PlayerInteractEntityEvent) event).getHand();
+        else if (event instanceof BlockPlaceEvent)
+            return ((BlockPlaceEvent) event).getHand();
+        else if (event instanceof PlayerBucketEvent)
+            return ((PlayerBucketEvent) event).getHand();
 
-        if (event instanceof PlayerInteractEvent) {
-            getHandMethod = PLAYER_INTERACT_EVENT_GET_HAND;
-        } else if (event instanceof PlayerInteractEntityEvent) {
-            getHandMethod = PLAYER_INTERACT_ENTITY_EVENT_GET_HAND;
-        } else if (event instanceof BlockPlaceEvent) {
-            getHandMethod = BLOCK_PLACE_EVENT_GET_HAND;
-        } else if (event instanceof PlayerBucketEvent) {
-            getHandMethod = PLAYER_BUCKET_EVENT_GET_HAND;
-        } else {
-            throw new IllegalArgumentException("Cannot get used hand for event: " + event.getClass());
-        }
-
-        return !getHandMethod.isValid() ? EquipmentSlot.HAND : getHandMethod.invoke(event);
+        throw new IllegalArgumentException("Cannot get used hand for event: " + event.getClass());
     }
 
     public static void removeItemFromHand(Player player, int amount, EquipmentSlot equipmentSlot) {
-        PlayerInventory playerInventory = player.getInventory();
-
-        if (equipmentSlot == EquipmentSlot.HAND) {
-            ItemStack mainHand = playerInventory.getItemInHand();
-            if (mainHand != null) {
-                mainHand.setAmount(mainHand.getAmount() - amount);
-                playerInventory.setItemInHand(mainHand);
-            }
-        } else if (OFF_HAND_EQUIPMENT_SLOT == equipmentSlot) {
-            ItemStack offHand = PLAYER_INVENTORY_GET_ITEM_IN_OFFHAND.invoke(playerInventory);
-            if (offHand != null) {
-                offHand.setAmount(offHand.getAmount() - amount);
-                PLAYER_INVENTORY_SET_ITEM_IN_OFFHAND.invoke(playerInventory, offHand);
-            }
+        ItemStack handItem = getItemFromHand(player.getInventory(), equipmentSlot);
+        if (handItem != null) {
+            handItem.setAmount(handItem.getAmount() - amount);
+            setItemInHand(player.getInventory(), equipmentSlot, handItem);
         }
     }
 
     @Nullable
     public static ItemStack getItemInOffhand(PlayerInventory inventory) {
-        return OFF_HAND_EQUIPMENT_SLOT == null ? null : getItemFromHand(inventory, OFF_HAND_EQUIPMENT_SLOT);
+        return inventory.getItemInOffHand();
     }
 
     public static int countItem(Inventory inventory, ItemStack itemStack) {
@@ -376,9 +227,9 @@ public final class ItemUtils {
     @Nullable
     public static ItemStack getItemFromHand(PlayerInventory inventory, EquipmentSlot equipmentSlot) {
         if (equipmentSlot == EquipmentSlot.HAND) {
-            return inventory.getItemInHand();
-        } else if (equipmentSlot == OFF_HAND_EQUIPMENT_SLOT && PLAYER_INVENTORY_GET_ITEM_IN_OFFHAND.isValid()) {
-            return PLAYER_INVENTORY_GET_ITEM_IN_OFFHAND.invoke(inventory);
+            return inventory.getItemInMainHand();
+        } else if (equipmentSlot == EquipmentSlot.OFF_HAND) {
+            return inventory.getItemInOffHand();
         }
 
         return null;
@@ -386,9 +237,9 @@ public final class ItemUtils {
 
     public static void setItemInHand(PlayerInventory inventory, EquipmentSlot equipmentSlot, ItemStack itemStack) {
         if (equipmentSlot == EquipmentSlot.HAND) {
-            inventory.setItemInHand(itemStack);
-        } else if (equipmentSlot == OFF_HAND_EQUIPMENT_SLOT && PLAYER_INVENTORY_SET_ITEM_IN_OFFHAND.isValid()) {
-            PLAYER_INVENTORY_SET_ITEM_IN_OFFHAND.invoke(inventory, itemStack);
+            inventory.setItemInMainHand(itemStack);
+        } else if (equipmentSlot == EquipmentSlot.OFF_HAND) {
+            inventory.setItemInOffHand(itemStack);
         }
     }
 
@@ -397,7 +248,7 @@ public final class ItemUtils {
     }
 
     public static boolean isOffHand(Event event) {
-        return OFF_HAND_EQUIPMENT_SLOT == getHand(event);
+        return getHand(event) == EquipmentSlot.OFF_HAND;
     }
 
     public static boolean isPickaxeAndHasSilkTouch(@Nullable ItemStack itemStack) {
@@ -406,10 +257,7 @@ public final class ItemUtils {
 
         assert itemStack != null;
 
-        int requiredLevel = plugin.getSettings().silkTouchMinimumLevel;
-
-        return plugin.getProviders().hasEnchantmentLevel(itemStack, Enchantment.SILK_TOUCH, requiredLevel) ||
-                itemStack.getEnchantmentLevel(Enchantment.SILK_TOUCH) >= requiredLevel;
+        return itemStack.getEnchantmentLevel(Enchantment.SILK_TOUCH) >= plugin.getSettings().silkTouchMinimumLevel;
     }
 
     public static Location getSafeDropLocation(Location origin) {

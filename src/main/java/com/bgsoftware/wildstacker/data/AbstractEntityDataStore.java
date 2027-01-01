@@ -2,13 +2,14 @@ package com.bgsoftware.wildstacker.data;
 
 import com.bgsoftware.wildstacker.api.objects.StackedObject;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 
 public abstract class AbstractEntityDataStore<T extends StackedObject<?>> {
 
@@ -54,8 +55,11 @@ public abstract class AbstractEntityDataStore<T extends StackedObject<?>> {
         return new ArrayList<>(this.store.values());
     }
 
-    public void collect(List<? super T> list) {
-        list.addAll(this.store.values());
+    /**
+     * The live objects, safe to walk while others come and go.
+     */
+    public Collection<T> values() {
+        return this.store.values();
     }
 
     public int size() {

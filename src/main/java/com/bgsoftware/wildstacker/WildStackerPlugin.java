@@ -1,10 +1,6 @@
 package com.bgsoftware.wildstacker;
 
 import com.bgsoftware.common.dependencies.DependenciesManager;
-import com.bgsoftware.common.nmsloader.INMSLoader;
-import com.bgsoftware.common.nmsloader.NMSHandlersFactory;
-import com.bgsoftware.common.nmsloader.NMSLoadException;
-import com.bgsoftware.common.nmsloader.config.NMSConfiguration;
 import com.bgsoftware.wildstacker.api.WildStacker;
 import com.bgsoftware.wildstacker.api.WildStackerAPI;
 import com.bgsoftware.wildstacker.command.CommandsHandler;
@@ -14,43 +10,48 @@ import com.bgsoftware.wildstacker.handlers.ProvidersHandler;
 import com.bgsoftware.wildstacker.handlers.SettingsHandler;
 import com.bgsoftware.wildstacker.handlers.SystemHandler;
 import com.bgsoftware.wildstacker.handlers.UpgradesHandler;
-import com.bgsoftware.wildstacker.listeners.BarrelAimListener;
+import com.bgsoftware.wildstacker.hooks.PaperChunksHook;
 import com.bgsoftware.wildstacker.hooks.PlaceholderAPIHook;
+import com.bgsoftware.wildstacker.listeners.BarrelAimListener;
 import com.bgsoftware.wildstacker.listeners.BarrelsListener;
-import com.bgsoftware.wildstacker.listeners.BucketsListener;
 import com.bgsoftware.wildstacker.listeners.ChunksListener;
 import com.bgsoftware.wildstacker.listeners.EntitiesListener;
 import com.bgsoftware.wildstacker.listeners.ItemsListener;
 import com.bgsoftware.wildstacker.listeners.MenusListener;
 import com.bgsoftware.wildstacker.listeners.NoClaimConflictListener;
+import com.bgsoftware.wildstacker.listeners.PaperListener;
 import com.bgsoftware.wildstacker.listeners.PickupItemListener;
 import com.bgsoftware.wildstacker.listeners.PlayersListener;
 import com.bgsoftware.wildstacker.listeners.ServerTickListener;
 import com.bgsoftware.wildstacker.listeners.ShulkerOversizedPatch;
 import com.bgsoftware.wildstacker.listeners.SpawnersListener;
-import com.bgsoftware.wildstacker.listeners.StewListener;
 import com.bgsoftware.wildstacker.listeners.ToolsListener;
-import com.bgsoftware.wildstacker.listeners.WorldsListener;
-import com.bgsoftware.wildstacker.listeners.events.EventsListener;
+import com.bgsoftware.wildstacker.menu.WildMenu;
 import com.bgsoftware.wildstacker.nms.NMSAdapter;
 import com.bgsoftware.wildstacker.nms.NMSEntities;
 import com.bgsoftware.wildstacker.nms.NMSHolograms;
 import com.bgsoftware.wildstacker.nms.NMSSpawners;
 import com.bgsoftware.wildstacker.nms.NMSWorld;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.entity.logic.DeathSimulation;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
 import com.bgsoftware.wildstacker.utils.threads.StackService;
-import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Chunk;
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+import java.util.logging.Level;
 
+public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
     private static WildStackerPlugin plugin;
 
@@ -94,14 +95,12 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
         // https://stackoverflow.com/questions/11063102/using-locales-with-javas-tolowercase-and-touppercase
         java.util.Locale.setDefault(java.util.Locale.ENGLISH);
 
-        new Metrics(this, 4105);
-
         shouldEnable = loadNMSAdapter();
         loadAPI();
 
         // The table of legacy materials takes three seconds to compute: about 1,500 items through every data fixer.
-        // It is computed beside the startup instead of holding it: whoever needs it meanwhile waits for it, as before,
-        // and nobody ever waits for it once players are online.
+        // It is computed beside the startup, and not because this plugin needs it: the server computes it the first
+        // time any old plugin asks for a legacy material, and would freeze for that long with players online.
         if (shouldEnable) {
             Thread legacyMaterials = new Thread(this.nmsAdapter::loadLegacy, "WildStacker legacy materials");
             legacyMaterials.setDaemon(true);
@@ -119,17 +118,15 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
         log("Cancelling tasks...");
 
-        try {
-            Bukkit.getScheduler().cancelAllTasks();
-        } catch (Throwable ex) {
-            Bukkit.getScheduler().cancelTasks(this);
-        }
+        Bukkit.getScheduler().cancelTasks(this);
 
         log("Shutting down stacking service...");
 
         StackService.stop();
 
         if (shouldEnable) {
+            closeMenus();
+
             log("Performing entity&items save");
 
             for (World world : Bukkit.getWorlds()) {
@@ -139,8 +136,6 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
             //We need to save the entire database
             systemManager.performCacheSave();
-
-            Executor.stopData();
 
             log("Clearing database...");
             //We need to close the connection
@@ -172,15 +167,11 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
         Locale.reload();
 
-        if (ServerVersion.isAtLeast(ServerVersion.v1_8)) {
-            BarrelsListener barrelsListener = new BarrelsListener(this);
-            getServer().getPluginManager().registerEvents(barrelsListener, this);
-            if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI"))
-                PlaceholderAPIHook.register(this, barrelsListener);
-        }
-        if (nmsEntities.hasBarrelPacketDisplay())
-            getServer().getPluginManager().registerEvents(new BarrelAimListener(this), this);
-        getServer().getPluginManager().registerEvents(new BucketsListener(this), this);
+        BarrelsListener barrelsListener = new BarrelsListener(this);
+        getServer().getPluginManager().registerEvents(barrelsListener, this);
+        if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI"))
+            PlaceholderAPIHook.register(this, barrelsListener);
+        getServer().getPluginManager().registerEvents(new BarrelAimListener(this), this);
         getServer().getPluginManager().registerEvents(new ChunksListener(this), this);
         getServer().getPluginManager().registerEvents(new EntitiesListener(this), this);
         getServer().getPluginManager().registerEvents(new ItemsListener(this), this);
@@ -189,26 +180,39 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
         getServer().getPluginManager().registerEvents(new PlayersListener(this), this);
         getServer().getPluginManager().registerEvents(new ShulkerOversizedPatch(), this);
         getServer().getPluginManager().registerEvents(new SpawnersListener(this), this);
-        getServer().getPluginManager().registerEvents(new StewListener(this), this);
         getServer().getPluginManager().registerEvents(new ToolsListener(this), this);
-        getServer().getPluginManager().registerEvents(new WorldsListener(this), this);
 
-        try {
-            Class.forName("com.destroystokyo.paper.event.server.ServerTickEndEvent");
-            getServer().getPluginManager().registerEvents(new ServerTickListener(), this);
-        } catch (Throwable ignored) {
-        }
-
-        EventsListener.register(this);
+        getServer().getPluginManager().registerEvents(new ServerTickListener(), this);
+        getServer().getPluginManager().registerEvents(new PaperListener(), this);
+        PaperChunksHook.register(this);
 
         CommandsHandler commandsHandler = new CommandsHandler(this);
         getCommand("stacker").setExecutor(commandsHandler);
         getCommand("stacker").setTabCompleter(commandsHandler);
 
-        // Anciens spawners (position du bloc dans l'objet) : remplacés par le spawner actuel, ils s'empilent avec les nouveaux
+        // Old spawner items (they hold the position of a block) become the current one, and stack with the new ones
         nmsAdapter.startSpawnerItemConversion(this);
 
         log("******** ENABLE DONE ********");
+    }
+
+    /**
+     * The listeners are already gone: a menu left open would give its buttons to the player, and what was put in
+     * the menu of a barrel would be lost.
+     */
+    private void closeMenus() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            InventoryView view = player.getOpenInventory();
+            if (!(view.getTopInventory().getHolder(false) instanceof WildMenu wildMenu))
+                continue;
+
+            try {
+                wildMenu.onMenuClose(new InventoryCloseEvent(view));
+            } catch (Exception error) {
+                getLogger().log(Level.SEVERE, "Error while closing the menu of " + player.getName(), error);
+            }
+            player.closeInventory();
+        }
     }
 
     private void loadAPI() {
@@ -222,22 +226,26 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
     }
 
     private boolean loadNMSAdapter() {
-        try {
-            INMSLoader nmsLoader = NMSHandlersFactory.createNMSLoader(this, NMSConfiguration.forPlugin(this));
-            this.nmsAdapter = nmsLoader.loadNMSHandler(NMSAdapter.class);
-            this.nmsEntities = nmsLoader.loadNMSHandler(NMSEntities.class);
-            this.nmsHolograms = nmsLoader.loadNMSHandler(NMSHolograms.class);
-            this.nmsSpawners = nmsLoader.loadNMSHandler(NMSSpawners.class);
-            this.nmsWorld = nmsLoader.loadNMSHandler(NMSWorld.class);
-
-            return true;
-        } catch (NMSLoadException error) {
-            log("&cThe plugin doesn't support your minecraft version.");
-            log("&cPlease try a different version.");
-            error.printStackTrace();
-
+        // The nms package calls the internals of one version: on another one, it must not even be tried.
+        String supportedVersion = getSupportedVersion();
+        String serverVersion = Bukkit.getMinecraftVersion();
+        if (!serverVersion.equals(supportedVersion) && !serverVersion.startsWith(supportedVersion + ".")) {
+            log("&cThis build is for Minecraft " + supportedVersion + ", the server runs " + serverVersion + ".");
+            log("&cSee \"Following a new version\" in the README of the plugin.");
             return false;
         }
+
+        this.nmsAdapter = new NMSAdapter();
+        this.nmsEntities = new NMSEntities();
+        this.nmsHolograms = new NMSHolograms();
+        this.nmsSpawners = new NMSSpawners();
+        this.nmsWorld = new NMSWorld();
+        return true;
+    }
+
+    private String getSupportedVersion() {
+        return YamlConfiguration.loadConfiguration(new InputStreamReader(
+                Objects.requireNonNull(getResource("plugin.yml")), StandardCharsets.UTF_8)).getString("minecraft-version", "");
     }
 
     public NMSAdapter getNMSAdapter() {

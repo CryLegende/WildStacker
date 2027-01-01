@@ -1,6 +1,5 @@
 package com.bgsoftware.wildstacker.loot.parser;
 
-import com.bgsoftware.common.reflection.ReflectMethod;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.loot.LootEntityAttributes;
 import com.bgsoftware.wildstacker.loot.ItemModifiers;
@@ -10,9 +9,7 @@ import com.bgsoftware.wildstacker.loot.LootPair;
 import com.bgsoftware.wildstacker.loot.LootTable;
 import com.bgsoftware.wildstacker.loot.LootTableSheep;
 import com.bgsoftware.wildstacker.loot.filters.EntityFilters;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.json.JsonUtils;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
@@ -37,14 +34,6 @@ import java.util.stream.Stream;
 public class LootParser {
 
     private static final WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
-
-    private static final ReflectMethod<Void> POTION_META_SET_BASE_TYPE = new ReflectMethod<>(
-            PotionMeta.class, "setBasePotionType", PotionType.class);
-
-    @Nullable
-    private static final Material OMINOUS_BOTTLE = Materials.getMaterialOrNull("OMINOUS_BOTTLE");
-    @Nullable
-    private static final Material TIPPED_ARROW = Materials.getMaterialOrNull("TIPPED_ARROW");
 
     public static LootTable parseLootTable(JSONObject jsonObject, String lootTableName) {
         boolean dropEquipment = (boolean) jsonObject.getOrDefault("dropEquipment", true);
@@ -125,8 +114,7 @@ public class LootParser {
         }
 
         // Custom case for ominous bottle
-        if (itemStack.getType() == OMINOUS_BOTTLE && ServerVersion.isAtLeast(ServerVersion.v1_21) &&
-                jsonObject.containsKey("amplifier")) {
+        if (itemStack.getType() == Material.OMINOUS_BOTTLE && jsonObject.containsKey("amplifier")) {
             try {
                 JSONObject amplifier = (JSONObject) jsonObject.get("amplifier");
                 int min = JsonUtils.getInt(amplifier, "min", 0);
@@ -171,7 +159,7 @@ public class LootParser {
         ItemStack itemStack = new ItemStack(type, 1, data);
 
         if (jsonObject.containsKey("skull"))
-            itemStack = plugin.getNMSAdapter().getPlayerSkull(Materials.PLAYER_HEAD.toBukkitItem(), (String) jsonObject.get("skull"));
+            itemStack = plugin.getNMSAdapter().getPlayerSkull(new ItemStack(Material.PLAYER_HEAD), (String) jsonObject.get("skull"));
 
         ItemMeta itemMeta = itemStack.getItemMeta();
 
@@ -198,11 +186,10 @@ public class LootParser {
             plugin.getNMSAdapter().makeItemGlow(itemMeta);
         }
 
-        if (itemStack.getType() == TIPPED_ARROW && jsonObject.containsKey("arrow-effect") &&
-                POTION_META_SET_BASE_TYPE.isValid()) {
+        if (itemStack.getType() == Material.TIPPED_ARROW && jsonObject.containsKey("arrow-effect")) {
             try {
                 PotionMeta potionMeta = (PotionMeta) itemMeta;
-                POTION_META_SET_BASE_TYPE.invoke(potionMeta, PotionType.valueOf((String) jsonObject.get("arrow-effect")));
+                potionMeta.setBasePotionType(PotionType.valueOf((String) jsonObject.get("arrow-effect")));
             } catch (Exception ignored) {
 
             }

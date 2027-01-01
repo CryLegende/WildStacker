@@ -3,11 +3,9 @@ package com.bgsoftware.wildstacker.handlers;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.loot.LootTable;
 import com.bgsoftware.wildstacker.loot.parser.LootParser;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.files.FileUtils;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
 import org.bukkit.entity.Ageable;
-import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Zombie;
 import org.json.simple.JSONObject;
@@ -21,7 +19,24 @@ import java.util.Map;
 
 public final class LootHandler {
 
-    private static final boolean SUPPORT_BABY_1_22 = isSupportBaby122();
+    private static final String[] DEFAULT_LOOT_TABLES = {
+            "allay", "axolotl", "axolotl_baby", "bat", "bee", "bee_baby", "blaze", "bogged", "breeze", "camel",
+            "camel_baby", "camel_husk", "cat", "cat_baby", "cave_spider", "chicken", "chicken_baby", "cod",
+            "copper_golem", "cow", "cow_baby", "creeper", "dolphin", "dolphin_baby", "donkey", "donkey_baby",
+            "drowned", "drowned_baby", "elder_guardian", "ender_dragon", "enderman", "endermite", "evoker", "fox",
+            "fox_baby", "frog", "frostbite", "frostbite_baby", "ghast", "giant", "glow_squid", "glow_squid_baby",
+            "goat", "goat_baby", "guardian", "happy_ghast", "happy_ghast_baby", "hoglin", "hoglin_baby", "horse",
+            "horse_baby", "husk", "husk_baby", "illusioner", "iron_golem", "llama", "magma_cube", "mooshroom",
+            "mooshroom_baby", "mule", "mule_baby", "nautilus", "nautilus_baby", "ocelot", "ocelot_baby", "panda",
+            "panda_baby", "parched", "parrot", "phantom", "pig", "pig_baby", "piglin", "piglin_baby", "piglin_brute",
+            "pillager", "polar_bear", "polar_bear_baby", "pufferfish", "rabbit", "rabbit_baby", "ravager", "salmon",
+            "sheep", "sheep_baby", "shulker", "silverfish", "skeleton", "skeleton_horse", "slime", "sniffer",
+            "sniffer_baby", "snowman", "spider", "squid", "squid_baby", "stray", "strider", "strider_baby",
+            "sulfur_cube", "sulfur_cube_baby", "tadpole", "trader_llama", "tropical_fish", "turtle", "turtle_baby",
+            "vex", "villager", "villager_baby", "vindicator", "wandering_trader", "warden", "witch", "wither",
+            "wither_skeleton", "wolf", "wolf_baby", "zoglin", "zoglin_baby", "zombie", "zombie_baby", "zombie_horse",
+            "zombie_nautilus", "zombie_pigman", "zombie_pigman_baby", "zombie_villager", "zombie_villager_baby"
+    };
 
     private final Map<String, LootTable> lootTables = new HashMap<>();
 
@@ -77,132 +92,14 @@ public final class LootHandler {
         }
     }
 
-    private static boolean isSupportBaby122() {
-        try {
-            return Ageable.class.isAssignableFrom(Class.forName("org.bukkit.entity.Dolphin"));
-        } catch (Throwable error) {
-            return false;
-        }
-    }
-
     public static void reload() {
         WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
         plugin.setLootHandler(new LootHandler(plugin));
     }
 
-    private void initAllLootTables() {
-        saveLootTable(EntityTypes.ALLAY, "allay");
-        saveLootTable(EntityTypes.AXOLOTL, "axolotl", "axolotl_baby");
-        saveLootTable("bat");
-        saveLootTable(EntityTypes.BEE, "bee", "bee_baby");
-        saveLootTable("blaze");
-        saveLootTable(EntityTypes.BOGGED, "bogged");
-        saveLootTable(EntityTypes.BREEZE, "breeze");
-        saveLootTable(EntityTypes.CAMEL, "camel", "camel_baby");
-        saveLootTable(EntityTypes.CAMEL_HUSK, "camel_husk");
-        saveLootTable(EntityTypes.CAT, "cat", "cat_baby");
-        saveLootTable("cave_spider");
-        saveLootTable("chicken");
-        saveLootTable("chicken_baby");
-        saveLootTable(EntityTypes.COD, "cod");
-        saveLootTable("cow");
-        saveLootTable("cow_baby");
-        saveLootTable(EntityTypes.COPPER_GOLEM, "copper_golem");
-        saveLootTable("creeper");
-        saveLootTable(EntityTypes.DOLPHIN, "dolphin");
-        if (SUPPORT_BABY_1_22)
-            saveLootTable("dolphin_baby");
-        saveLootTable("donkey", "donkey_baby");
-        saveLootTable(EntityTypes.DROWNED, "drowned", "drowned_baby");
-        saveLootTable("elder_guardian");
-        saveLootTable("ender_dragon");
-        saveLootTable("enderman");
-        saveLootTable("endermite");
-        saveLootTable(EntityTypes.EVOKER, "evoker");
-        saveLootTable(EntityTypes.FOX, "fox", "fox_baby");
-        saveLootTable(EntityTypes.FROG, "frog");
-        saveLootTable(EntityTypes.FROSTBITE, "frostbite", "frostbite_baby");
-        saveLootTable("ghast");
-        saveLootTable("giant");
-        saveLootTable(EntityTypes.GLOW_SQUID, "glow_squid");
-        if (SUPPORT_BABY_1_22)
-            saveLootTable("glow_squid_baby");
-        saveLootTable(EntityTypes.GOAT, "goat", "goat_baby");
-        saveLootTable("guardian");
-        saveLootTable(EntityTypes.HAPPY_GHAST, "happy_ghast", "happy_ghast_baby");
-        saveLootTable(EntityTypes.HOGLIN, "hoglin", "hoglin_baby");
-        saveLootTable("horse");
-        saveLootTable("horse_baby");
-        saveLootTable(EntityTypes.HUSK, "husk", "husk_baby");
-        saveLootTable(EntityTypes.ILLUSIONER, "illusioner");
-        saveLootTable("iron_golem");
-        saveLootTable(EntityTypes.LLAMA, "llama");
-        if (ServerVersion.isAtLeast(ServerVersion.v1_19)) {
-            FileUtils.saveResource("loottables/magma_cube1_19.json", "loottables/magma_cube.json");
-        } else {
-            saveLootTable("magma_cube");
-        }
-        saveLootTable("mooshroom");
-        saveLootTable("mooshroom_baby");
-        saveLootTable("mule");
-        saveLootTable("mule_baby");
-        saveLootTable(EntityTypes.NAUTILUS, "nautilus", "nautilus_baby");
-        saveLootTable("ocelot");
-        saveLootTable("ocelot_baby");
-        saveLootTable(EntityTypes.PANDA, "panda", "panda_baby");
-        saveLootTable(EntityTypes.PARCHED, "parched");
-        saveLootTable(EntityTypes.PARROT, "parrot");
-        saveLootTable(EntityTypes.PHANTOM, "phantom");
-        saveLootTable("pig");
-        saveLootTable("pig_baby");
-        saveLootTable(EntityTypes.PIGLIN, "piglin", "piglin_baby");
-        saveLootTable(EntityTypes.PIGLIN_BRUTE, "piglin_brute");
-        saveLootTable(EntityTypes.PILLAGER, "pillager");
-        saveLootTable(EntityTypes.POLAR_BEAR, "polar_bear", "polar_bear_baby");
-        saveLootTable(EntityTypes.PUFFERFISH, "pufferfish");
-        saveLootTable("rabbit");
-        saveLootTable("rabbit_baby");
-        saveLootTable(EntityTypes.RAVAGER, "ravager");
-        saveLootTable(EntityTypes.SALMON, "salmon");
-        saveLootTable("sheep");
-        saveLootTable("sheep_baby");
-        saveLootTable(EntityTypes.SHULKER, "shulker");
-        saveLootTable("silverfish");
-        saveLootTable("skeleton");
-        saveLootTable("skeleton_horse");
-        saveLootTable("slime");
-        saveLootTable(EntityTypes.SNIFFER, "sniffer", "sniffer_baby");
-        saveLootTable("snowman");
-        saveLootTable("spider");
-        saveLootTable("squid");
-        if (SUPPORT_BABY_1_22)
-            saveLootTable("squid_baby");
-        saveLootTable(EntityTypes.STRAY, "stray");
-        saveLootTable(EntityTypes.STRIDER, "strider", "strider_baby");
-        saveLootTable(EntityTypes.SULFUR_CUBE, "sulfur_cube", "sulfur_cube_baby");
-        saveLootTable(EntityTypes.TADPOLE, "tadpole");
-        saveLootTable(EntityTypes.TRADER_LLAMA, "trader_llama");
-        saveLootTable(EntityTypes.TROPICAL_FISH, "tropical_fish");
-        saveLootTable(EntityTypes.TURTLE, "turtle", "turtle_baby");
-        saveLootTable(EntityTypes.VEX, "vex");
-        saveLootTable("villager");
-        saveLootTable("villager_baby");
-        saveLootTable(EntityTypes.VINDICATOR, "vindicator");
-        saveLootTable(EntityTypes.WANDERING_TRADER, "wandering_trader");
-        saveLootTable(EntityTypes.WARDEN, "warden");
-        saveLootTable("witch");
-        saveLootTable("wither_skeleton");
-        saveLootTable("wither");
-        saveLootTable("wolf");
-        saveLootTable("wolf_baby");
-        saveLootTable(EntityTypes.ZOGLIN, "zoglin", "zoglin_baby");
-        saveLootTable("zombie");
-        saveLootTable("zombie_baby");
-        saveLootTable("zombie_horse");
-        saveLootTable("zombie_nautilus");
-        saveLootTable("zombie_pigman");
-        saveLootTable("zombie_pigman_baby");
-        saveLootTable("zombie_villager", "zombie_villager_baby");
+    private static void initAllLootTables() {
+        for (String lootTable : DEFAULT_LOOT_TABLES)
+            FileUtils.saveResource("loottables/" + lootTable + ".json");
     }
 
     public LootTable getLootTable(LivingEntity livingEntity) {
@@ -214,25 +111,6 @@ public final class LootHandler {
             entityTypeName += "_BABY";
 
         return lootTables.getOrDefault(entityTypeName, lootTables.get("EMPTY"));
-    }
-
-    private static void saveLootTable(EntityTypes entityType, String... lootTableNames) {
-        if (containsEntity(entityType.name()))
-            saveLootTable(lootTableNames);
-    }
-
-    private static void saveLootTable(String... lootTableNames) {
-        for (String lootTableName : lootTableNames)
-            FileUtils.saveResource("loottables/" + lootTableName + ".json");
-    }
-
-    private static boolean containsEntity(String entity) {
-        try {
-            EntityType.valueOf(entity);
-            return true;
-        } catch (IllegalArgumentException ex) {
-            return false;
-        }
     }
 
 }

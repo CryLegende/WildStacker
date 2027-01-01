@@ -1,174 +1,99 @@
 plugins {
     id 'java'
-    id 'com.gradleup.shadow' version '9.4.1'
     id 'maven-publish'
+    id 'com.gradleup.shadow' version '9.4.1'
+    id 'io.papermc.paperweight.userdev' version '2.0.0-beta.21'
 }
 
-group 'WildStacker'
-version = "2026.3"
+group = 'com.bgsoftware'
+version = '2026.3'
 
-project.ext {
-    targetFolder = file("target/")
-    buildVersion = System.getenv("BUILD_NUMBER") == null || Boolean.parseBoolean(System.getenv("STABLE_BUILD")) ?
-            version : version + "-b" + System.getenv("BUILD_NUMBER")
-}
+// The one place to change for the next Minecraft version, see "Following a new version" in README.md
+def minecraftVersion = '26.4'
 
-allprojects {
-    apply plugin: 'java'
-    apply plugin: 'com.gradleup.shadow'
-
-    java {
-        toolchain {
-            languageVersion.set(JavaLanguageVersion.of(8))
-        }
-    }
-
-    repositories {
-        maven { url 'https://repo.bg-software.com/repository/nms/' }
-        maven { url 'https://repo.bg-software.com/repository/api/' }
-        maven { url 'https://repo.bg-software.com/repository/common/' }
-        maven { url 'https://repo.bg-software.com/repository/dependencies/' }
-    }
-
-    dependencies {
-        compileOnly "com.bgsoftware.common.reflection:ReflectionUtils:b8"
-    }
-
-    tasks.register('checkDebug') {
-        Set<File> filesWithDebug = fileTree('src/main/java').filter { file ->
-            file.text.contains('Bukkit.broadcastMessage')
-        }.getFiles()
-
-        if (!filesWithDebug.isEmpty())
-            throw new GradleException("Found debug messages: " + filesWithDebug)
-    }
-
-    shadowJar {
-        relocate 'com.bgsoftware.common', 'com.bgsoftware.wildstacker.libs.com.bgsoftware.common'
-    }
-
-    build {
-        dependsOn checkDebug
-        dependsOn shadowJar
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
 repositories {
     mavenCentral()
-    maven { url 'https://repo.extendedclip.com/content/repositories/placeholderapi/' }
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+    maven { url = 'https://repo.bg-software.com/repository/api/' }
+    maven { url = 'https://repo.bg-software.com/repository/common/' }
+    maven { url = 'https://repo.bg-software.com/repository/dependencies/' }
+    maven { url = 'https://repo.extendedclip.com/content/repositories/placeholderapi/' }
 }
 
+// Jars compiled against, never shipped: their own dependencies are old servers and libraries
+def hook = { String notation -> dependencies.create(notation) { transitive = false } }
+
 dependencies {
-    implementation project(":API")
+    paperweight.paperDevBundle("${minecraftVersion}.build.+")
 
     implementation 'com.bgsoftware.common.config:CommentedConfiguration:b1'
     implementation 'com.bgsoftware.common.reflection:ReflectionUtils:b8'
     implementation 'com.bgsoftware.common.dependencies:DependenciesManager:b2'
-    implementation 'com.bgsoftware.common.nmsloader:NMSLoader:b25'
     implementation 'com.bgsoftware.common.databasebridge:DatabaseBridge:b2'
 
-    implementation 'org.bstats:bstats-bukkit:3.0.0'
+    compileOnly hook('com.bgsoftware:SuperiorSkyblockAPI:2026.3')
+    compileOnly hook('net.milkbowl:Vault:1.6.1')
+    compileOnly hook('com.sk89q:WorldGuard:7.0.0-beta-03')
+    compileOnly hook('com.sk89q:WorldEdit:7.0.0-beta-05')
+    compileOnly hook('com.boydti:FastAsyncWorldEdit:2.0.0')
+    compileOnly hook('me.clip:placeholderapi:2.11.6')
 
-    compileOnly('me.clip:placeholderapi:2.11.6') { transitive = false }
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
 
-    // Spigot jars
-    compileOnly "org.spigotmc:v1_8_R3-Taco:latest"
-    compileOnly 'org.spigotmc:v1_16_R3-Tuinity:latest'
-    compileOnly 'org.spigotmc:v1_17_R1:latest'
+compileJava {
+    options.encoding = 'UTF-8'
+}
+
+compileTestJava {
+    options.encoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
 }
 
 processResources {
-    outputs.upToDateWhen { false }
-    eachFile { details ->
-        if (details.name.contentEquals('plugin.yml')) {
-            filter { String line ->
-                line.replace('${project.version}', rootProject.buildVersion)
-            }
+    inputs.properties(version: project.version, minecraft: minecraftVersion)
+    filesMatching('plugin.yml') {
+        filter { String line ->
+            line.replace('${project.version}', project.version).replace('${minecraft.version}', minecraftVersion)
         }
     }
 }
-
-subprojects.each { evaluationDependsOn(it.path) }
 
 shadowJar {
-    relocate 'org.bstats', 'com.bgsoftware.wildstacker.libs.org.bstats'
+    archiveClassifier = ''
+    destinationDirectory = file('target')
+    relocate 'com.bgsoftware.common', 'com.bgsoftware.wildstacker.libs.com.bgsoftware.common'
+    // The server has its own slf4j
+    exclude 'org/slf4j/**', 'META-INF/maven/**', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
 
-    archiveClassifier.set('')
-
-    from sourceSets.main.output
-
-    from(project.configurations.runtimeClasspath.filter { it.name.endsWith('.jar') }.collect { zipTree(it) }) {
-        exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+// What the other plugins compile against
+tasks.register('apiJar', Jar) {
+    from(sourceSets.main.output) {
+        include 'com/bgsoftware/wildstacker/api/**'
     }
+    archiveFileName = 'WildStacker-API.jar'
+    destinationDirectory = file('target')
+}
 
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-
-    subprojects.each { sub ->
-        if (sub.path.startsWith(':NMS:v1')) {
-            try {
-                def reobfTask = sub.tasks.named('reobfJar')
-                dependsOn(reobfTask)
-                from(reobfTask.map { it.outputJar }) {
-                    exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-                    rename { sub.name }
-                    into("nms")
-                }
-                return;
-            } catch (Exception ignored) {
-            }
-        }
-
-        if (sub.path.startsWith(':NMS:v')) {
-            def shadowJarTask = sub.tasks.named("shadowJar")
-            dependsOn(shadowJarTask)
-
-            from(shadowJarTask.map { it.archiveFile }) {
-                exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-                rename { sub.name }
-                into("nms")
-            }
-        } else {
-            from sub.sourceSets.main.output
-        }
-    }
-
-    dependencies {
-        // This includes the API and all sub-modules in the final JAR
-        include project(':API')
-
-        // Use a loop to include all NMS and Hook subprojects automatically
-        subprojects.findAll { it.path.startsWith(':NMS:') || it.path.startsWith(':Hooks:') }.each { sub ->
-            include project(sub.path)
+publishing {
+    publications {
+        api(MavenPublication) {
+            artifactId = 'WildStackerAPI'
+            artifact(tasks.named('apiJar'))
         }
     }
 }
 
-tasks.register('cleanTarget', Delete) {
-    delete rootProject.targetFolder
-}
-
-tasks.register('collectArtifacts', Copy) {
-    group = 'build'
-
-    dependsOn('cleanTarget')
-    dependsOn(tasks.named('shadowJar'))
-    dependsOn(project(':API').tasks.named('shadowJar'))
-
-    from(tasks.named('shadowJar').map { it.archiveFile }) {
-        rename { rootProject.name + "-" + rootProject.buildVersion + ".jar" }
-    }
-
-    from(project(':API').tasks.named('shadowJar').map { it.archiveFile }) {
-        rename { rootProject.name + "-API.jar" }
-    }
-
-    into(rootProject.targetFolder)
-}
-
-tasks.named('build') {
-    dependsOn(tasks.named('shadowJar'))
-}
-
-tasks.named('shadowJar') {
-    finalizedBy('collectArtifacts')
-}
+assemble.dependsOn shadowJar, apiJar

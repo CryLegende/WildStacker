@@ -9,8 +9,6 @@ import com.bgsoftware.wildstacker.api.objects.StackedItem;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.objects.WStackedSpawner;
 import com.bgsoftware.wildstacker.utils.Random;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
-import com.bgsoftware.wildstacker.utils.entity.EntitiesGetter;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.entity.FutureEntityTracker;
@@ -87,21 +85,6 @@ public final class EntitiesListener implements Listener {
     private final static Map<Location, Integer[]> beesAmount = java.util.Collections.synchronizedMap(new HashMap<>());
     private final static Map<Location, Integer> turtleEggsAmounts = java.util.Collections.synchronizedMap(new HashMap<>());
     private final static Map<Location, Integer> copperGolemStateAmounts = java.util.Collections.synchronizedMap(new HashMap<>());
-    private final static Material TURTLE_EGG = Materials.getMaterialOrNull("TURTLE_EGG");
-    @Nullable
-    private final static Material COD_BUCKET = Materials.getMaterialOrNull("COD_BUCKET");
-    @Nullable
-    private final static Material PUFFERFISH_BUCKET = Materials.getMaterialOrNull("PUFFERFISH_BUCKET");
-    @Nullable
-    private final static Material SALMON_BUCKET = Materials.getMaterialOrNull("SALMON_BUCKET");
-    @Nullable
-    private final static Material TROPICAL_FISH_BUCKET = Materials.getMaterialOrNull("TROPICAL_FISH_BUCKET");
-    @Nullable
-    private final static Material SULFUR_CUBE_BUCKET = Materials.getMaterialOrNull("SULFUR_CUBE_BUCKET");
-    @Nullable
-    private final static EntityType COPPER_GOLEM = EntityUtils.getEntityTypeSafe("COPPER_GOLEM");
-    @Nullable
-    private final static EntityType SULFUR_CUBE = EntityUtils.getEntityTypeSafe("SULFUR_CUBE");
 
     public static EntitiesListener IMP;
 
@@ -120,22 +103,12 @@ public final class EntitiesListener implements Listener {
         plugin.getServer().getPluginManager().registerEvents(new EntityDeathListener(plugin), plugin);
         new PickupItemListener(plugin);
 
-        if (ServerVersion.isAtLeast(ServerVersion.v1_13))
-            plugin.getServer().getPluginManager().registerEvents(new TransformListener(), plugin);
-        if (ServerVersion.isAtLeast(ServerVersion.v1_14))
-            plugin.getServer().getPluginManager().registerEvents(new TurtleListener(), plugin);
-        if (ServerVersion.isAtLeast(ServerVersion.v1_15))
-            plugin.getServer().getPluginManager().registerEvents(new BeeListener(), plugin);
-        if (ServerVersion.isAtLeast(ServerVersion.v1_20))
-            plugin.getServer().getPluginManager().registerEvents(new SnifferListener(plugin), plugin);
-        if (COPPER_GOLEM != null)
-            plugin.getServer().getPluginManager().registerEvents(new CopperGolemListener(), plugin);
-
-        try {
-            Class.forName("org.bukkit.event.block.BlockShearEntityEvent");
-            plugin.getServer().getPluginManager().registerEvents(new BlockShearEntityListener(), plugin);
-        } catch (Exception ignored) {
-        }
+        plugin.getServer().getPluginManager().registerEvents(new TransformListener(), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new TurtleListener(), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new BeeListener(), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new SnifferListener(plugin), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new CopperGolemListener(), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new BlockShearEntityListener(), plugin);
     }
 
     /*
@@ -218,7 +191,7 @@ public final class EntitiesListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntitySpawn(EntitySpawnEvent e) {
-        if (e.getEntityType() != COPPER_GOLEM)
+        if (e.getEntityType() != EntityType.COPPER_GOLEM)
             return;
 
         handleEntitySpawn((LivingEntity) e.getEntity(), SpawnCause.REANIMATE);
@@ -302,8 +275,7 @@ public final class EntitiesListener implements Listener {
     public void onPlayerCatchFishWithBucket(PlayerInteractEntityEvent e) {
         ItemStack inHand = e.getPlayer().getItemInHand();
 
-        //noinspection deprecation
-        if (!(e.getRightClicked() instanceof Fish) || ServerVersion.isLegacy() || inHand == null || inHand.getType() != Material.WATER_BUCKET)
+        if (!(e.getRightClicked() instanceof Fish) || inHand == null || inHand.getType() != Material.WATER_BUCKET)
             return;
 
         StackedEntity stackedEntity = WStackedEntity.of(e.getRightClicked());
@@ -315,16 +287,16 @@ public final class EntitiesListener implements Listener {
 
         switch (EntityTypes.fromEntity((LivingEntity) e.getRightClicked())) {
             case COD:
-                fishBucketType = COD_BUCKET;
+                fishBucketType = Material.COD_BUCKET;
                 break;
             case PUFFERFISH:
-                fishBucketType = PUFFERFISH_BUCKET;
+                fishBucketType = Material.PUFFERFISH_BUCKET;
                 break;
             case SALMON:
-                fishBucketType = SALMON_BUCKET;
+                fishBucketType = Material.SALMON_BUCKET;
                 break;
             case TROPICAL_FISH:
-                fishBucketType = TROPICAL_FISH_BUCKET;
+                fishBucketType = Material.TROPICAL_FISH_BUCKET;
                 break;
         }
 
@@ -345,11 +317,8 @@ public final class EntitiesListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlayerCatchSulfurCubeWithBucket(PlayerInteractEntityEvent e) {
-        if (SULFUR_CUBE_BUCKET == null || SULFUR_CUBE == null)
-            return;
-
         ItemStack inHand = e.getPlayer().getItemInHand();
-        if (inHand == null || inHand.getType() != Material.BUCKET || e.getRightClicked().getType() != SULFUR_CUBE ||
+        if (inHand == null || inHand.getType() != Material.BUCKET || e.getRightClicked().getType() != EntityType.SULFUR_CUBE ||
                 !((Ageable) e.getRightClicked()).isAdult())
             return;
 
@@ -566,7 +535,7 @@ public final class EntitiesListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityBreed(CreatureSpawnEvent e) {
         if (e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.BREEDING && plugin.getSettings().stackAfterBreed) {
-            EntitiesGetter.getNearbyEntities(e.getEntity().getLocation(), 5, entity -> EntityUtils.isStackable(entity) &&
+            plugin.getNMSWorld().getNearbyEntities(e.getEntity().getLocation(), 5, entity -> EntityUtils.isStackable(entity) &&
                             (!(entity instanceof Animals) || !plugin.getNMSEntities().isInLove((Animals) entity)))
                     .forEach(entity -> WStackedEntity.of(entity).runStackAsync(null));
         }
@@ -683,7 +652,7 @@ public final class EntitiesListener implements Listener {
         if (!nearbyEntitiesAmounts.isEmpty()) {
             Executor.sync(() -> {
                 for (Entity entity : event.getWorld().getNearbyEntities(event.getLightning().getLocation(), 2, 2, 2)) {
-                    if (entity instanceof PigZombie) {
+                    if (entity instanceof PigZombie && !nearbyEntitiesAmounts.isEmpty()) {
                         this.handleEntityTransform(entity, "LIGHTNING", nearbyEntitiesAmounts.remove(0), SpawnCause.LIGHTNING);
                     }
                 }
@@ -698,7 +667,7 @@ public final class EntitiesListener implements Listener {
     private void handleBucketEntityPlace(ItemStack usedItem) {
         Material itemType = usedItem.getType();
 
-        if (itemType != SULFUR_CUBE_BUCKET && !Materials.isFishBucket(itemType))
+        if (itemType != Material.SULFUR_CUBE_BUCKET && !Materials.isFishBucket(itemType))
             return;
 
         int stackAmount = ItemUtils.getSpawnerItemAmount(usedItem);
@@ -713,30 +682,28 @@ public final class EntitiesListener implements Listener {
 
     private boolean handleSpawnEggInteractionInternal(ItemStack usedItem, Block clickedBlock, BlockFace blockFace, PlayerInteractEvent event) {
         if (plugin.getSettings().blacklistedEntities.contains(SpawnCause.SPAWNER_EGG) ||
-                !Materials.isValidAndSpawnEgg(usedItem))
+                !Materials.isSpawnEgg(usedItem))
             return false;
 
         SpawnEggTrackedData trackedData = new SpawnEggTrackedData();
         trackedData.stackAmount = ItemUtils.getSpawnerItemAmountOptional(usedItem);
         trackedData.upgradeId = ItemUtils.getSpawnerUpgrade(usedItem);
 
-        if (Materials.isValidAndSpawnEgg(usedItem)) {
-            trackedData.entityType = ItemUtils.getEntityType(usedItem);
+        trackedData.entityType = ItemUtils.getEntityType(usedItem);
 
-            if (trackedData.entityType == null) {
-                this.spawnEggTracker.resetTracker();
-                return false;
-            }
+        if (trackedData.entityType == null) {
+            this.spawnEggTracker.resetTracker();
+            return false;
+        }
 
-            EntityType nmsEntityType = ItemUtils.getNMSEntityType(usedItem);
-            if (nmsEntityType != null) {
-                event.setCancelled(true);
-                trackedData.entityType = EntityTypes.fromName(nmsEntityType.name());
-                Location toSpawn = clickedBlock.getRelative(blockFace).getLocation().add(0.5, 0, 0.5);
-                if (toSpawn.getBlock().getType() != Material.AIR)
-                    toSpawn = toSpawn.add(0, 1, 0);
-                plugin.getSystemManager().spawnEntityWithoutStacking(toSpawn, nmsEntityType.getEntityClass(), SpawnCause.SPAWNER_EGG);
-            }
+        EntityType nmsEntityType = ItemUtils.getNMSEntityType(usedItem);
+        if (nmsEntityType != null) {
+            event.setCancelled(true);
+            trackedData.entityType = EntityTypes.fromName(nmsEntityType.name());
+            Location toSpawn = clickedBlock.getRelative(blockFace).getLocation().add(0.5, 0, 0.5);
+            if (toSpawn.getBlock().getType() != Material.AIR)
+                toSpawn = toSpawn.add(0, 1, 0);
+            plugin.getSystemManager().spawnEntityWithoutStacking(toSpawn, nmsEntityType.getEntityClass(), SpawnCause.SPAWNER_EGG);
         }
 
         this.spawnEggTracker.startTracking(trackedData, 1);
@@ -765,8 +732,6 @@ public final class EntitiesListener implements Listener {
 
         if (!EntityUtils.isStackable(entity) || EntityStorage.hasMetadata(entity, EntityFlag.CORPSE))
             return;
-
-        EntitiesGetter.handleEntitySpawn(entity);
 
         EntityStorage.setMetadata(entity, EntityFlag.SPAWN_CAUSE, spawnCause);
         StackedEntity stackedEntity = WStackedEntity.of(entity);
@@ -854,12 +819,7 @@ public final class EntitiesListener implements Listener {
             return;
         }
 
-        //EpicSpawners has it's own event
-        if (stackedEntity.getSpawnCause() == SpawnCause.EPIC_SPAWNERS)
-            return;
-
-        if (!plugin.getSettings().spawnersStackingEnabled && plugin.getProviders().handleEntityStackingInsideEvent() &&
-                spawnCause == SpawnCause.SPAWNER)
+        if (!plugin.getSettings().spawnersStackingEnabled && spawnCause == SpawnCause.SPAWNER)
             return;
 
         Consumer<Optional<LivingEntity>> entityConsumer = entityOptional -> {
@@ -872,8 +832,7 @@ public final class EntitiesListener implements Listener {
                 .orElse(false);
 
         //Need to add a delay so eggs will get removed from inventory
-        if (stackWithDelay || plugin.getProviders().handleEntityStackingWithDelay() ||
-                spawnCause == SpawnCause.SPAWNER_EGG || spawnCause == SpawnCause.CUSTOM ||
+        if (stackWithDelay || spawnCause == SpawnCause.SPAWNER_EGG || spawnCause == SpawnCause.CUSTOM ||
                 spawnCause == SpawnCause.COMMAND || spawnCause == SpawnCause.EGG ||
                 entityType == EntityTypes.WITHER || entityType == EntityTypes.IRON_GOLEM ||
                 entityType == EntityTypes.SNOW_GOLEM || entityType.isSlime() ||
@@ -912,9 +871,10 @@ public final class EntitiesListener implements Listener {
                 mushroomTracker.startTracking(stackedEntity.getStackAmount(), 1);
             }
         } else if (entity instanceof Sheep) {
-            int stackAmount = stackedEntity.getStackAmount();
             if (StackSplit.SHEEP_SHEAR.isEnabled()) {
                 Executor.sync(() -> {
+                    // Read here and not when the sheep was sheared: the stack may have changed since.
+                    int stackAmount = stackedEntity.getStackAmount();
                     if (stackAmount > 1) {
                         ((Sheep) entity).setSheared(false);
                         stackedEntity.setStackAmount(stackAmount - 1, true);
@@ -925,7 +885,8 @@ public final class EntitiesListener implements Listener {
                         stackedEntity.runStackAsync(null);
                     }
                 }, 0L);
-            } else if (stackAmount > 1) {
+            } else if (stackedEntity.getStackAmount() > 1) {
+                int stackAmount = stackedEntity.getStackAmount();
                 int woolAmount = ThreadLocalRandom.current().nextInt(2 * (stackAmount - 1)) + stackAmount - 1;
                 ItemStack woolItem = Materials.getWool((((Sheep) entity).getColor()));
                 woolItem.setAmount(woolAmount);
@@ -996,8 +957,7 @@ public final class EntitiesListener implements Listener {
 
         @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
         public void onBee(EntityEnterBlockEvent e) {
-            if (e.getBlock().getState() instanceof Beehive && EntityUtils.isStackable(e.getEntity())) {
-                Beehive beehive = (Beehive) e.getBlock().getState();
+            if (EntityUtils.isStackable(e.getEntity()) && e.getBlock().getState() instanceof Beehive beehive) {
                 StackedEntity stackedEntity = WStackedEntity.of(e.getEntity());
 
                 if (!stackedEntity.isCached())
@@ -1029,7 +989,7 @@ public final class EntitiesListener implements Listener {
             if (!plugin.getSettings().smartBreedingEnabled)
                 return;
 
-            if (!(e.getEntity() instanceof org.bukkit.entity.Turtle) || e.getTo() != TURTLE_EGG)
+            if (!(e.getEntity() instanceof org.bukkit.entity.Turtle) || e.getTo() != Material.TURTLE_EGG)
                 return;
 
             StackedEntity stackedEntity = WStackedEntity.of(e.getEntity());
@@ -1048,7 +1008,7 @@ public final class EntitiesListener implements Listener {
 
         @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
         public void onCopperGolemStatue(EntityChangeBlockEvent e) {
-            if (e.getEntityType() != COPPER_GOLEM)
+            if (e.getEntityType() != EntityType.COPPER_GOLEM)
                 return;
 
             StackedEntity stackedEntity = WStackedEntity.of(e.getEntity());
@@ -1074,8 +1034,8 @@ public final class EntitiesListener implements Listener {
     private static class SnifferListener implements Listener {
 
         private static final Material[] SNIFFER_DIGGABLE_ITEMS = new Material[]{
-                Materials.getMaterialOrNull("TORCHFLOWER_SEEDS"),
-                Materials.getMaterialOrNull("PITCHER_POD")
+                Material.TORCHFLOWER_SEEDS,
+                Material.PITCHER_POD
         };
 
         private final WildStackerPlugin plugin;

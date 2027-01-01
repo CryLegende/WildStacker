@@ -9,7 +9,6 @@ import com.bgsoftware.wildstacker.utils.events.EventsCaller;
 import com.bgsoftware.wildstacker.utils.files.FileUtils;
 import com.bgsoftware.wildstacker.utils.files.SoundWrapper;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
@@ -157,7 +156,7 @@ public final class SpawnerAmountsMenu extends WildMenu {
             for (int i = 0; i < inventory.getSize(); i++) {
                 ItemStack itemStack = inventory.getItem(i);
 
-                if (itemStack == null || itemStack.getType() != Materials.SPAWNER.toBukkitType() ||
+                if (itemStack == null || itemStack.getType() != Material.SPAWNER ||
                         plugin.getProviders().getSpawnersProvider().getSpawnerType(itemStack) != spawnerEntityType ||
                         ItemUtils.getSpawnerUpgrade(itemStack) != upgradeId)
                     continue;

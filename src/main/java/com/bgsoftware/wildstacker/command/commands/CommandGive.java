@@ -4,7 +4,6 @@ import com.bgsoftware.wildstacker.Locale;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.upgrades.SpawnerUpgrade;
 import com.bgsoftware.wildstacker.command.ICommand;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
 import com.bgsoftware.wildstacker.utils.legacy.Materials;
@@ -116,17 +115,7 @@ public final class CommandGive implements ICommand {
             }
 
             Material eggType = Materials.getSpawnEgg(entityType);
-            if (eggType == null || ServerVersion.isLegacy()) {
-                if (ServerVersion.isLegacy()) {
-                    itemStack = new ItemStack(Material.MONSTER_EGG);
-                    ItemUtils.setEntityType(itemStack, entityType);
-                } else {
-                    itemStack = ItemUtils.getItemNMSEntityType(entityType);
-                }
-            } else {
-                itemStack = new ItemStack(eggType);
-            }
-
+            itemStack = eggType == null ? ItemUtils.getItemNMSEntityType(entityType) : new ItemStack(eggType);
             itemStack = ItemUtils.setSpawnerItemAmount(itemStack, stackSize);
             if (spawnerUpgrade != null && !spawnerUpgrade.isDefault())
                 itemStack = ItemUtils.setSpawnerUpgrade(itemStack, spawnerUpgrade.getId());

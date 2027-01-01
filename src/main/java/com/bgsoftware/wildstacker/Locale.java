@@ -23,8 +23,6 @@ public final class Locale {
     public static Locale BARREL_NO_PERMISSION = new Locale("BARREL_NO_PERMISSION");
     public static Locale CHUNK_LIMIT_EXCEEDED = new Locale("CHUNK_LIMIT_EXCEEDED");
     public static Locale COMMAND_USAGE = new Locale("COMMAND_USAGE");
-    public static Locale ENTITY_NAMES_TOGGLE_ON = new Locale("ENTITY_NAMES_TOGGLE_ON");
-    public static Locale ENTITY_NAMES_TOGGLE_OFF = new Locale("ENTITY_NAMES_TOGGLE_OFF");
     public static Locale HELP_COMMAND_HEADER = new Locale("HELP_COMMAND_HEADER");
     public static Locale HELP_COMMAND_LINE = new Locale("HELP_COMMAND_LINE");
     public static Locale HELP_COMMAND_FOOTER = new Locale("HELP_COMMAND_FOOTER");
@@ -42,14 +40,13 @@ public final class Locale {
     public static Locale INSPECT_RECEIVE = new Locale("INSPECT_RECEIVE");
     public static Locale SIMULATE_GIVE_PLAYER = new Locale("SIMULATE_GIVE_PLAYER");
     public static Locale SIMULATE_RECEIVE = new Locale("SIMULATE_RECEIVE");
-    public static Locale ITEM_NAMES_TOGGLE_ON = new Locale("ITEM_NAMES_TOGGLE_ON");
-    public static Locale ITEM_NAMES_TOGGLE_OFF = new Locale("ITEM_NAMES_TOGGLE_OFF");
     public static Locale KILL_ALL_ANNOUNCEMENT = new Locale("KILL_ALL_ANNOUNCEMENT");
     public static Locale KILL_ALL_REMAINING_TIME = new Locale("KILL_ALL_REMAINING_TIME");
     public static Locale KILL_ALL_OPS = new Locale("KILL_ALL_OPS");
     public static Locale NEXT_SPAWNER_PLACEMENT = new Locale("NEXT_SPAWNER_PLACEMENT");
     public static Locale NO_PERMISSION = new Locale("NO_PERMISSION");
     public static Locale ONLY_ONE_SPAWNER = new Locale("ONLY_ONE_SPAWNER");
+    public static Locale RELOAD_FAILED = new Locale("RELOAD_FAILED");
     public static Locale RELOAD_SUCCESS = new Locale("RELOAD_SUCCESS");
     public static Locale SPAWNER_BREAK = new Locale("SPAWNER_BREAK");
     public static Locale SPAWNER_BREAK_NOT_ENOUGH_MONEY = new Locale("SPAWNER_BREAK_NOT_ENOUGH_MONEY");

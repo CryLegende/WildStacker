@@ -1,6 +1,5 @@
 package com.bgsoftware.wildstacker.utils.data.structures;
 
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.chunks.ChunkPosition;
 import com.google.common.base.Preconditions;
 import org.bukkit.Location;
@@ -20,8 +19,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class Location2ObjectMap<V> {
-
-    private static final boolean IS_TALL_WORLD = ServerVersion.isAtLeast(ServerVersion.v1_18);
 
     private final Chunk2ObjectMap<ChunkMap<V>> backendMap = new Chunk2ObjectMap<>();
     private int size = 0;
@@ -208,9 +205,7 @@ public class Location2ObjectMap<V> {
         Preconditions.checkArgument(relativeX >= 0 && relativeX <= 0xF, "invalid relativeX: " + relativeX);
         Preconditions.checkArgument(relativeZ >= 0 && relativeZ <= 0xF, "invalid blockZ: " + relativeZ);
 
-        int worldMinHeight = IS_TALL_WORLD ? 0 : -64;
-
-        short relativeY = (short) (blockY - worldMinHeight);
+        short relativeY = (short) blockY;
         return (relativeY << 8) | (relativeX << 4) | relativeZ;
     }
 

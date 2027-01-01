@@ -1,5 +1,6 @@
 package com.bgsoftware.wildstacker.tasks;
 
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
 import com.bgsoftware.wildstacker.handlers.SettingsHandler;
@@ -11,12 +12,9 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.HashSet;
-import java.util.Set;
-
 public final class StackTask extends BukkitRunnable {
 
-    private static WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
+    private static final WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
 
     private static BukkitTask task;
 
@@ -24,7 +22,7 @@ public final class StackTask extends BukkitRunnable {
     // every pass only to be thrown away. Its id is kept instead, for a limited number of passes.
     private static final int IGNORED_PASSES = 20;
 
-    private final Set<Integer> ignoredEntities = new HashSet<>();
+    private final IntOpenHashSet ignoredEntities = new IntOpenHashSet();
     private SettingsHandler ignoredSettings;
     private int ignoredPasses = 0;
 

@@ -10,7 +10,6 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -92,6 +91,22 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
         }
     }
 
+    /**
+     * Removes this very object: another one may have taken its place (chunk unloaded and loaded again).
+     */
+    public boolean remove(Location location, T object) {
+        try {
+            this.storeLock.writeLock().lock();
+            if (this.store.get(location) != object)
+                return false;
+            this.store.remove(location);
+            removeChunkInternal(location, object);
+            return true;
+        } finally {
+            this.storeLock.writeLock().unlock();
+        }
+    }
+
     private void removeChunkInternal(Location location, T object) {
         String worldName = location.getWorld().getName();
         long packedPos = ChunkPosition.getPackedPos(location.getBlockX() >> 4, location.getBlockZ() >> 4);
@@ -110,11 +125,11 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
         long packedPos = ChunkPosition.getPackedPos(unloaded.getX() >> 4, unloaded.getZ() >> 4);
         try {
             this.unloadedStoreLock.writeLock().lock();
-            this.unloadedStore.computeIfAbsent(worldName, packedPos, LinkedHashSet::new).add(unloaded);
+            if (this.unloadedStore.computeIfAbsent(worldName, packedPos, LinkedHashSet::new).add(unloaded))
+                this.unloadedStoreSize.incrementAndGet();
         } finally {
             this.unloadedStoreLock.writeLock().unlock();
         }
-        this.unloadedStoreSize.incrementAndGet();
     }
 
 
@@ -157,8 +172,11 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
             if (this.unloadedStore.isEmpty())
                 return;
             Set<U> unloadedData = this.unloadedStore.get(worldName, packedPos);
-            if (unloadedData != null && unloadedData.remove(object) && unloadedData.isEmpty())
-                this.unloadedStore.remove(worldName, packedPos);
+            if (unloadedData != null && unloadedData.remove(object)) {
+                this.unloadedStoreSize.decrementAndGet();
+                if (unloadedData.isEmpty())
+                    this.unloadedStore.remove(worldName, packedPos);
+            }
         } finally {
             this.unloadedStoreLock.writeLock().unlock();
         }
@@ -169,7 +187,7 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
         if (this.store.isEmpty())
             return Collections.emptyList();
 
-        List<T> all = new LinkedList<>();
+        List<T> all = new ArrayList<>();
         collect(all);
         return all;
     }
@@ -194,7 +212,7 @@ public abstract class AbstractBlockDataStore<T extends StackedObject<?>, U exten
         int minChunkZ = (int) (minZ >> 4), maxChunkZ = (int) (maxZ >> 4);
         long chunksInRange = ((long) maxChunkX - minChunkX + 1) * ((long) maxChunkZ - minChunkZ + 1);
 
-        List<T> nearby = new LinkedList<>();
+        List<T> nearby = new ArrayList<>();
         // Use the chunk index while there are fewer chunk lookups (including empty chunks)
         // than cached objects to check. This avoids excessive lookups for large radii.
         if (chunksInRange < size()) {

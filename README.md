@@ -2,56 +2,34 @@
 <img src="https://static.bg-software.com/imgs/wildstacker-logo.png" />
 <h2 align="center">The first ever multi-threaded stacking solution!</h2>
 </p>
-<br>
-<p align="center">
-<a href="https://bg-software.com/discord/"><img src="https://img.shields.io/discord/293212540723396608?color=7289DA&label=Discord&logo=discord&logoColor=7289DA&link=https://bg-software.com/discord/"></a>
-<a href="https://bg-software.com/patreon/"><img src="https://img.shields.io/badge/-Support_on_Patreon-F96854.svg?logo=patreon&style=flat&logoColor=white&link=https://bg-software.com/patreon/"></a><br>
-<a href=""><img src="https://img.shields.io/maintenance/yes/2025"></a>
-<a href="https://www.codacy.com/gh/BG-Software-LLC/WildStacker/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=BG-Software-LLC/WildStacker&amp;utm_campaign=Badge_Grade"><img src="https://app.codacy.com/project/badge/Grade/231916d939b748ef8d64d6eb7be26583"/></a>
-</p>
+
+This is a fork of [WildStacker](https://github.com/BG-Software-LLC/WildStacker), reduced to what one server needs:
+
+- one Minecraft version, **26.4** on Paper and its forks, instead of every one since 1.8;
+- items, entities, spawners and barrels; stacked buckets and stews are gone;
+- links with SuperiorSkyblock2, Vault, WorldGuard, FastAsyncWorldEdit and PlaceholderAPI only.
+
+The database, the items of the players and the API are those of the original plugin.
 
 ## Compiling
 
-You can compile the project using gradlew.<br>
-Run `gradlew build` in console to build the project.<br>
-You can find already compiled jars on our [Jenkins](https://hub.bg-software.com/) hub!<br>
+Java 25 is the only thing needed. `./gradlew build` compiles the plugin, runs the tests and writes both jars to `target/`:
+`WildStacker-<version>.jar` for the server and `WildStacker-API.jar` to compile other plugins against.
+
+## Following a new version
+
+The plugin does not enable on a Minecraft version it was not built for: everything that calls the internals of the
+server is in the `nms` package, written for that one version.
+
+1. Change `minecraftVersion` in `build.gradle`, it is the only place.
+2. Run `./gradlew build`. What does not compile is what the server changed.
+3. When a fix is not obvious, compare the two last modules of the original plugin: `git fetch upstream`, then
+   `git diff --no-index NMS/v26_4 NMS/<next>` in a checkout of `upstream/dev`.
 
 ## API
 
-The plugin is packed with a rich API for interacting with entities, items and more. When hooking into the plugin, it's highly recommended to only use the API and not the compiled plugin, as the API methods are not only commented, but also will not get removed or changed unless they are marked as deprecated. This means that by using the API, you won't have to do any additional changes to your code between updates.
-
-##### Maven
-```
-<repositories>
-    <repository>
-        <id>bg-repo</id>
-        <url>https://repo.bg-software.com/repository/api/</url>
-    </repository>
-</repositories>
-
-<dependencies>
-    <dependency>
-        <groupId>com.bgsoftware</groupId>
-        <artifactId>WildStackerAPI</artifactId>
-        <version>latest</version>
-    </dependency>
-</dependencies>
-```
-##### Gradle
-```
-repositories {
-    maven { url 'https://repo.bg-software.com/repository/api/' }
-}
-
-dependencies {
-    compileOnly 'com.bgsoftware:WildStackerAPI:latest'
-}
-```
-## Updates
-
-This plugin is provided "as is", which means no updates or new features are guaranteed. We will do our best to keep 
-updating and pushing new updates, and you are more than welcome to contribute your time as well and make pull requests
-for bug fixes. 
+The API is in the `com.bgsoftware.wildstacker.api` package, unchanged. The
+[API of the original plugin](https://github.com/BG-Software-LLC/WildStacker#api) works with this fork.
 
 ## License
 

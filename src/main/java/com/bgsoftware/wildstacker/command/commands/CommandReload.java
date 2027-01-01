@@ -10,6 +10,7 @@ import com.bgsoftware.wildstacker.tasks.KillTask;
 import com.bgsoftware.wildstacker.tasks.StackTask;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.InvalidConfigurationException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,7 +50,13 @@ public final class CommandReload implements ICommand {
     @Override
     public void perform(WildStackerPlugin plugin, CommandSender sender, String[] args) {
         Executor.async(() -> {
-            SettingsHandler.reload();
+            try {
+                SettingsHandler.reload();
+            } catch (InvalidConfigurationException error) {
+                Locale.RELOAD_FAILED.send(sender, error.getMessage());
+                return;
+            }
+
             LootHandler.reload();
             Locale.reload();
             KillTask.start();

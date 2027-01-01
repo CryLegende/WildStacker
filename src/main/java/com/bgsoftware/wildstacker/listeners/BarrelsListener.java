@@ -4,11 +4,8 @@ import com.bgsoftware.wildstacker.Locale;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.enums.UnstackResult;
 import com.bgsoftware.wildstacker.api.objects.StackedBarrel;
-import com.bgsoftware.wildstacker.hooks.listeners.IStackedBlockListener;
 import com.bgsoftware.wildstacker.menu.BarrelsPlaceMenu;
 import com.bgsoftware.wildstacker.objects.WStackedBarrel;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
-import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.events.EventsCaller;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
@@ -34,7 +31,6 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Optional;
 import java.util.Set;
@@ -45,13 +41,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BarrelsListener implements Listener {
 
     private final Set<UUID> barrelsToggleCommandPlayers = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> alreadyBarrelsPlacedPlayers = new HashSet<>();
+    private final Set<UUID> alreadyBarrelsPlacedPlayers = ConcurrentHashMap.newKeySet();
     private final WildStackerPlugin plugin;
 
     public BarrelsListener(WildStackerPlugin plugin) {
         this.plugin = plugin;
-        if (ServerVersion.isAtLeast(ServerVersion.v1_9))
-            plugin.getServer().getPluginManager().registerEvents(new CauldronChangeListener(), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new CauldronChangeListener(), plugin);
     }
 
     public boolean isStackingBlocks(UUID player) {
@@ -71,7 +66,7 @@ public final class BarrelsListener implements Listener {
         if (inHand == null || inHand.getType() != e.getBlock().getType())
             return;
 
-        if (!isBarrelBlock(e.getBlock()) || !plugin.getProviders().canCreateBarrel(inHand))
+        if (!isBarrelBlock(e.getBlock()))
             return;
 
         EquipmentSlot usedHand = ItemUtils.getHand(e);
@@ -141,8 +136,6 @@ public final class BarrelsListener implements Listener {
                 if (e.getPlayer().getGameMode() != GameMode.CREATIVE)
                     ItemUtils.removeItemFromHand(e.getPlayer(), 1, usedHand);
 
-                boolean attemptPlaceDelayed = ServerVersion.isLessThan(ServerVersion.v1_9);
-
                 // Down below we set the block type to CAULDRON only one tick in delay, which could
                 // cause a race-condition with performCacheClear. For this reason, we mark the barrel
                 // as "not-ready" and only mark it as ready again after the block type is changed.
@@ -155,21 +148,7 @@ public final class BarrelsListener implements Listener {
                     stackedBarrel.createDisplayBlock();
 
                     ((WStackedBarrel) stackedBarrel).setReady(true);
-
-                    if (attemptPlaceDelayed) {
-                        if (e.getBlockPlaced().getType() != Material.CAULDRON)
-                            return;
-
-                        stackedBarrel.updateName();
-
-                        Locale.BARREL_PLACE.send(e.getPlayer(), ItemUtils.getFormattedType(stackedBarrel.getBarrelItem(1)));
-
-                        finishBarrelPlace(e.getPlayer(), usedHand, stackedBarrel, REPLACE_AIR);
-                    }
                 }, 1L);
-
-                if (attemptPlaceDelayed)
-                    return;
 
                 stackedBarrel.updateName();
 
@@ -194,9 +173,6 @@ public final class BarrelsListener implements Listener {
         if (replaceAir && player.getGameMode() != GameMode.CREATIVE)
             ItemUtils.setItemInHand(player.getInventory(), usedHand, null);
 
-        plugin.getProviders().notifyStackedBlockListeners(player, stackedBarrel.getLocation(),
-                stackedBarrel.getType(), (byte) stackedBarrel.getData(), IStackedBlockListener.Action.BLOCK_PLACE);
-
         alreadyBarrelsPlacedPlayers.remove(player.getUniqueId());
     }
 
@@ -211,21 +187,19 @@ public final class BarrelsListener implements Listener {
         StackedBarrel stackedBarrel = WStackedBarrel.of(e.getBlock());
         int stackSize = stackedBarrel.getStackAmount();
 
-        if (e.getPlayer().getGameMode() != GameMode.CREATIVE) {
-            ItemStack dropStack = EventsCaller.callBarrelDropEvent(stackedBarrel, e.getPlayer(), stackSize);
-
-            if (plugin.getSettings().barrelsAutoPickup) {
-                ItemUtils.addItem(dropStack, e.getPlayer().getInventory(), e.getBlock().getLocation());
-            } else {
-                ItemUtils.dropItem(dropStack, e.getBlock().getLocation());
-            }
-        }
-
         e.setCancelled(true);
 
-        if (stackedBarrel.runUnstack(stackedBarrel.getStackAmount(), e.getPlayer()) == UnstackResult.SUCCESS) {
-            plugin.getProviders().notifyStackedBlockListeners(e.getPlayer(), stackedBarrel.getLocation(),
-                    stackedBarrel.getType(), (byte) stackedBarrel.getData(), IStackedBlockListener.Action.BLOCK_BREAK);
+        // The blocks are only given once they left the barrel: another plugin can still refuse it
+        if (stackedBarrel.runUnstack(stackSize, e.getPlayer()) == UnstackResult.SUCCESS) {
+            if (e.getPlayer().getGameMode() != GameMode.CREATIVE) {
+                ItemStack dropStack = EventsCaller.callBarrelDropEvent(stackedBarrel, e.getPlayer(), stackSize);
+
+                if (plugin.getSettings().barrelsAutoPickup) {
+                    ItemUtils.addItem(dropStack, e.getPlayer().getInventory(), e.getBlock().getLocation());
+                } else {
+                    ItemUtils.dropItem(dropStack, e.getBlock().getLocation());
+                }
+            }
 
             e.getBlock().setType(Material.AIR);
 
@@ -258,9 +232,6 @@ public final class BarrelsListener implements Listener {
         if (e.getPlayer().isSneaking() && plugin.getSettings().barrelsPlaceInventory) {
             BarrelsPlaceMenu.open(e.getPlayer(), stackedBarrel);
         } else if (stackedBarrel.runUnstack(1, e.getPlayer()) == UnstackResult.SUCCESS) {
-            plugin.getProviders().notifyStackedBlockListeners(e.getPlayer(), stackedBarrel.getLocation(),
-                    stackedBarrel.getType(), (byte) stackedBarrel.getData(), IStackedBlockListener.Action.BLOCK_BREAK);
-
             if (e.getPlayer().getGameMode() != GameMode.CREATIVE) {
                 ItemStack dropStack = EventsCaller.callBarrelDropEvent(stackedBarrel, e.getPlayer(), 1);
 

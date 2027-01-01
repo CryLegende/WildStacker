@@ -19,13 +19,10 @@ import com.bgsoftware.wildstacker.api.objects.UnloadedStackedBarrel;
 import com.bgsoftware.wildstacker.api.objects.UnloadedStackedSpawner;
 import com.bgsoftware.wildstacker.api.spawning.SpawnCondition;
 import com.bgsoftware.wildstacker.database.DBSession;
-import com.bgsoftware.wildstacker.hooks.DataSerializer_Default;
-import com.bgsoftware.wildstacker.hooks.IDataSerializer;
 import com.bgsoftware.wildstacker.loot.entity.EntityLootDataBuilder;
 import com.bgsoftware.wildstacker.objects.WStackedBarrel;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.objects.WStackedItem;
-import com.bgsoftware.wildstacker.objects.WStackedObject;
 import com.bgsoftware.wildstacker.objects.WStackedSnapshot;
 import com.bgsoftware.wildstacker.objects.WStackedSpawner;
 import com.bgsoftware.wildstacker.objects.WUnloadedStackedBarrel;
@@ -34,12 +31,10 @@ import com.bgsoftware.wildstacker.tasks.ItemsMerger;
 import com.bgsoftware.wildstacker.tasks.KillTask;
 import com.bgsoftware.wildstacker.tasks.StackTask;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.data.structures.FastEnumMap;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
 import com.google.common.base.Preconditions;
 import org.bukkit.Bukkit;
@@ -58,13 +53,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.inventory.ItemStack;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -72,9 +64,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import javax.annotation.Nullable;
 
 public final class SystemHandler implements SystemManager {
 
@@ -82,28 +76,20 @@ public final class SystemHandler implements SystemManager {
     public static final int CHUNK_STAGE = (1 << 1);
     public static final int CHUNK_FULL_STAGE = ENTITIES_STAGE | CHUNK_STAGE;
 
-    @Nullable
-    private static final Material WATER_CAULDRON = Materials.getMaterialOrNull("WATER_CAULDRON");
-
     private final WildStackerPlugin plugin;
     private final DataHandler dataHandler;
 
-    // read by packet listeners on the threads that send packets
+    // Kept for the API: hiding names was done by a packets plugin we do not have.
     private final Set<UUID> itemsDisabledNames = ConcurrentHashMap.newKeySet();
     private final Set<UUID> entitiesDisabledNames = ConcurrentHashMap.newKeySet();
-    // run once when a player first hides item or entity names (see ProtocolLibHook)
-    private volatile Runnable namesToggledOffHook;
 
     private final FastEnumMap<EntityType, Set<SpawnCondition>> spawnConditions = new FastEnumMap<>(EntityType.class);
-    private final Map<String, SpawnCondition> spawnConditionsIds = new HashMap<>();
-    private boolean loadedData = false;
-
-    private IDataSerializer dataSerializer;
+    private final Map<String, SpawnCondition> spawnConditionsIds = new ConcurrentHashMap<>();
+    private volatile boolean loadedData = false;
 
     public SystemHandler(WildStackerPlugin plugin) {
         this.plugin = plugin;
         this.dataHandler = plugin.getDataHandler();
-        this.dataSerializer = new DataSerializer_Default(plugin);
 
         //Start all required tasks
         Executor.sync(() -> {
@@ -116,10 +102,6 @@ public final class SystemHandler implements SystemManager {
         Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::performCacheClear, 100L, 100L);
         //Start the auto-save
         Bukkit.getScheduler().runTaskTimer(plugin, this::performCacheSave, 300L, 300L);
-    }
-
-    public IDataSerializer getDataSerializer() {
-        return dataSerializer;
     }
 
     /*
@@ -308,7 +290,7 @@ public final class SystemHandler implements SystemManager {
 
     @Override
     public boolean isStackedSpawner(Block block) {
-        return block != null && block.getType() == Materials.SPAWNER.toBukkitType() && isStackedSpawner(block.getLocation());
+        return block != null && block.getType() == Material.SPAWNER && isStackedSpawner(block.getLocation());
     }
 
     @Override
@@ -326,48 +308,55 @@ public final class SystemHandler implements SystemManager {
         return dataHandler.stackedBarrelStore.get(location) != null;
     }
 
+    /**
+     * Runs beside the server. Nothing here loads a chunk or touches an object which changed hands meanwhile: the objects of
+     * a chunk which unloads during the pass already belong to the unloaded data, with their pending save.
+     */
     @Override
     public void performCacheClear() {
-        List<StackedObject> stackedObjects = dataHandler.getStackedObjects();
+        for (StackedItem stackedItem : dataHandler.stackedItemStore.values()) {
+            Item item = stackedItem.getItem();
+            if (((WStackedItem) stackedItem).isReady() && item.isDead() && GeneralUtils.isChunkLoaded(item.getLocation()))
+                removeStackObject(stackedItem);
+        }
 
-        for (StackedObject stackedObject : stackedObjects) {
-            if (!((WStackedObject<?>) stackedObject).isReady()) {
-                // In the case the object was marked as not ready, ignore it.
+        for (StackedEntity stackedEntity : dataHandler.stackedEntityStore.values()) {
+            if (!((WStackedEntity) stackedEntity).isReady())
                 continue;
-            }
 
-            if (stackedObject instanceof StackedItem) {
-                StackedItem stackedItem = (StackedItem) stackedObject;
-                if (stackedItem.getItem() == null || (GeneralUtils.isChunkLoaded(stackedItem.getItem().getLocation()) && stackedItem.getItem().isDead()))
-                    removeStackObject(stackedObject);
-            } else if (stackedObject instanceof StackedEntity) {
-                StackedEntity stackedEntity = (StackedEntity) stackedObject;
-                if (stackedEntity.getLivingEntity() == null || (
-                        GeneralUtils.isChunkLoaded(stackedEntity.getLivingEntity().getLocation()) &&
-                                (stackedEntity.getLivingEntity().isDead() && !hasImportantFlags(stackedEntity))) ||
-                        !EntityUtils.isStackable(stackedEntity.getLivingEntity())) {
-                    removeStackObject(stackedObject);
-                } else {
-                    stackedEntity.updateNerfed();
-                }
-            } else if (stackedObject instanceof StackedSpawner) {
-                StackedSpawner stackedSpawner = (StackedSpawner) stackedObject;
-                if (GeneralUtils.isChunkLoaded(stackedSpawner.getLocation()) && !isStackedSpawner(stackedSpawner.getSpawner().getBlock())) {
-                    removeStackObject(stackedObject);
-                }
-            } else if (stackedObject instanceof StackedBarrel) {
-                StackedBarrel stackedBarrel = (StackedBarrel) stackedObject;
-                Block block = stackedBarrel.getBlock();
-                if (GeneralUtils.isChunkLoaded(stackedBarrel.getLocation()) && !isStackedBarrel(block)) {
-                    // In some versions, cauldron material can be WATER_CAULDRON.
-                    // Instead of removing the barrel, we just want to set it to CAULDRON.
-                    if (WATER_CAULDRON != null && block.getType() == WATER_CAULDRON) {
-                        Executor.sync(() -> block.setType(Material.CAULDRON));
-                    } else {
-                        removeStackObject(stackedObject);
-                        stackedBarrel.removeDisplayBlock();
-                    }
-                }
+            LivingEntity livingEntity = stackedEntity.getLivingEntity();
+            if (!EntityUtils.isStackable(livingEntity) || (livingEntity.isDead() && !hasImportantFlags(stackedEntity) &&
+                    GeneralUtils.isChunkLoaded(livingEntity.getLocation()))) {
+                removeStackObject(stackedEntity);
+            } else {
+                stackedEntity.updateNerfed();
+            }
+        }
+
+        for (StackedSpawner stackedSpawner : dataHandler.stackedSpawnerStore.getAll()) {
+            if (!((WStackedSpawner) stackedSpawner).isReady())
+                continue;
+
+            // null: the chunk is not loaded
+            Material blockType = plugin.getNMSWorld().getTypeIfLoaded(stackedSpawner.getLocation());
+            if (blockType != null && blockType != Material.SPAWNER && dataHandler.removeIfStored(stackedSpawner))
+                markToBeUnsaved(stackedSpawner);
+        }
+
+        for (StackedBarrel stackedBarrel : dataHandler.stackedBarrelStore.getAll()) {
+            // Not ready: its cauldron is placed one tick later.
+            if (!((WStackedBarrel) stackedBarrel).isReady())
+                continue;
+
+            Material blockType = plugin.getNMSWorld().getTypeIfLoaded(stackedBarrel.getLocation());
+            if (blockType == null || blockType == Material.CAULDRON)
+                continue;
+
+            if (blockType == Material.WATER_CAULDRON) {
+                // Instead of removing the barrel, we just want to set it to CAULDRON.
+                Executor.sync(() -> stackedBarrel.getBlock().setType(Material.CAULDRON));
+            } else if (dataHandler.removeIfStored(stackedBarrel)) {
+                markToBeUnsaved(stackedBarrel);
             }
         }
     }
@@ -379,21 +368,18 @@ public final class SystemHandler implements SystemManager {
             return;
         }
 
-        // each object leaves the set as it is taken: one added meanwhile stays for the next save (clear() dropped it)
-        Set<StackedObject> savedObjects = new HashSet<>();
-        for (java.util.Iterator<StackedObject> iterator = dataHandler.OBJECTS_TO_SAVE.iterator(); iterator.hasNext(); ) {
-            savedObjects.add(iterator.next());
-            iterator.remove();
-        }
+        List<StackedObject> savedObjects = dataHandler.takeObjectsToSave();
+        if (savedObjects.isEmpty())
+            return;
 
         SQLDatabaseTransaction<?> spawnersInsertTransaction = null;
         SQLDatabaseTransaction<?> barrelsInsertTransaction = null;
 
         for (StackedObject<?> stackedObject : savedObjects) {
             if (stackedObject instanceof StackedEntity) {
-                dataSerializer.saveEntity((StackedEntity) stackedObject);
+                saveEntity((StackedEntity) stackedObject);
             } else if (stackedObject instanceof StackedItem) {
-                dataSerializer.saveItem((StackedItem) stackedObject);
+                saveItem((StackedItem) stackedObject);
             } else if (stackedObject instanceof StackedSpawner) {
                 spawnersInsertTransaction = plugin.getDataHandler()
                         .insertSpawner(((WStackedSpawner) stackedObject), spawnersInsertTransaction);
@@ -640,7 +626,6 @@ public final class SystemHandler implements SystemManager {
         // If the set didn't contain the uuid, then the player will be added to it.
         if (!itemsDisabledNames.remove(player.getUniqueId())) {
             itemsDisabledNames.add(player.getUniqueId());
-            namesToggledOff();
         }
     }
 
@@ -655,41 +640,35 @@ public final class SystemHandler implements SystemManager {
         // If the set didn't contain the uuid, then the player will be added to it.
         if (!entitiesDisabledNames.remove(player.getUniqueId())) {
             entitiesDisabledNames.add(player.getUniqueId());
-            namesToggledOff();
         }
-    }
-
-    /**
-     * Whether some player hides item or entity names: until then, nothing is removed from the packets.
-     */
-    public boolean hasNamesToggledOff() {
-        return !itemsDisabledNames.isEmpty() || !entitiesDisabledNames.isEmpty();
-    }
-
-    /**
-     * Runs the given code once a player hides item or entity names, at once if one already does.
-     */
-    public void onNamesToggledOff(Runnable hook) {
-        namesToggledOffHook = hook;
-        if (hasNamesToggledOff())
-            hook.run();
-    }
-
-    private void namesToggledOff() {
-        Runnable hook = namesToggledOffHook;
-        if (hook != null)
-            hook.run();
     }
 
     @Override
     public void addSpawnCondition(SpawnCondition spawnCondition, EntityType... entityTypes) {
         for (EntityType entityType : entityTypes)
-            spawnConditions.computeIfAbsent(entityType, new HashSet<>(1)).add(spawnCondition);
+            spawnConditions.computeIfAbsent(entityType, new CopyOnWriteArraySet<>()).add(spawnCondition);
     }
 
     @Override
     public Collection<SpawnCondition> getSpawnConditions(EntityType entityType) {
-        return Collections.unmodifiableSet(spawnConditions.getOrDefault(entityType, new HashSet<>()));
+        return Collections.unmodifiableSet(spawnConditions.getOrDefault(entityType, Collections.emptySet()));
+    }
+
+    /**
+     * The first condition which refuses a spawn there, null when the entity can spawn.
+     * Spawners ask for it at each attempt of each mob.
+     */
+    @Nullable
+    public SpawnCondition getFailedSpawnCondition(EntityType entityType, Location location) {
+        Set<SpawnCondition> spawnConditions = this.spawnConditions.get(entityType);
+        if (spawnConditions != null) {
+            for (SpawnCondition spawnCondition : spawnConditions) {
+                if (!spawnCondition.test(location))
+                    return spawnCondition;
+            }
+        }
+
+        return null;
     }
 
     @Override
@@ -731,7 +710,7 @@ public final class SystemHandler implements SystemManager {
     }
 
     public void markToBeSaved(StackedObject stackedObject) {
-        dataHandler.OBJECTS_TO_SAVE.add(stackedObject);
+        dataHandler.markToBeSaved(stackedObject);
     }
 
     /*
@@ -739,7 +718,7 @@ public final class SystemHandler implements SystemManager {
      */
 
     public void markToBeUnsaved(StackedObject stackedObject) {
-        dataHandler.OBJECTS_TO_SAVE.remove(stackedObject);
+        dataHandler.markToBeUnsaved(stackedObject);
     }
 
     public void loadSpawners(Chunk chunk) {
@@ -750,7 +729,7 @@ public final class SystemHandler implements SystemManager {
                             unloadedStackedSpawner.getY(), unloadedStackedSpawner.getZ());
                     Block block = spawnerLocation.getBlock();
 
-                    if (block.getType() == Materials.SPAWNER.toBukkitType()) {
+                    if (block.getType() == Material.SPAWNER) {
                         WStackedSpawner stackedSpawner = new WStackedSpawner((CreatureSpawner) block.getState());
                         try {
                             stackedSpawner.setSaveData(false);
@@ -800,13 +779,9 @@ public final class SystemHandler implements SystemManager {
         boolean isChunkLoad = (loadStage & CHUNK_STAGE) != 0;
         boolean isEntitiesLoad = (loadStage & ENTITIES_STAGE) != 0;
 
-        boolean atLeast18 = ServerVersion.isAtLeast(ServerVersion.v1_8);
-        boolean barrelPacketDisplay = plugin.getNMSEntities().hasBarrelPacketDisplay();
-
         if (isChunkLoad) {
             loadSpawners(chunk);
-            if (atLeast18)
-                loadBarrels(chunk);
+            loadBarrels(chunk);
         }
 
         if (isEntitiesLoad) {
@@ -817,21 +792,11 @@ public final class SystemHandler implements SystemManager {
                 if (customName != null && customName.length() > 256)
                     plugin.getNMSEntities().setCustomName(entity, customName.substring(0, 256));
 
-                if (atLeast18 && entity instanceof ArmorStand && customName != null && customName.equals("BlockDisplay")) {
-                    if (barrelPacketDisplay) {
-                        // Barrel blocks are client-side: every armor stand display is a leftover saved with
-                        // its chunk (one of them stayed in the air after its barrel was broken). Only the
-                        // entity goes; the cauldron is left alone, since a barrel of this chunk may not be
-                        // registered yet when its entities load.
-                        entity.remove();
-                    } else if (!isStackedBarrel(entity.getLocation().getBlock())) {
-                        // Remove display blocks of invalid barrels
-                        Block block = entity.getLocation().getBlock();
-                        if (block.getType() == Material.CAULDRON)
-                            block.setType(Material.AIR);
-                        entity.remove();
-                    }
-                }
+                // Barrel blocks are client-side: every armor stand display is a leftover saved with its chunk. Only the
+                // entity goes; the cauldron is left alone, since a barrel of this chunk may not be registered yet when
+                // its entities load.
+                if (entity instanceof ArmorStand && "BlockDisplay".equals(customName))
+                    entity.remove();
 
                 if (EntityUtils.isStackable(entity)) {
                     StackedEntity stackedEntity = WStackedEntity.of(entity);
@@ -847,11 +812,19 @@ public final class SystemHandler implements SystemManager {
     }
 
     public void saveEntity(StackedEntity stackedEntity) {
-        dataSerializer.saveEntity(stackedEntity);
+        Executor.sync(() -> plugin.getNMSAdapter().saveEntity(stackedEntity));
+    }
+
+    public void loadEntity(StackedEntity stackedEntity) {
+        Executor.sync(() -> plugin.getNMSAdapter().loadEntity(stackedEntity));
     }
 
     public void saveItem(StackedItem stackedItem) {
-        dataSerializer.saveItem(stackedItem);
+        plugin.getNMSAdapter().saveItem(stackedItem);
+    }
+
+    public void loadItem(StackedItem stackedItem) {
+        plugin.getNMSAdapter().loadItem(stackedItem);
     }
 
     public void handleChunkUnload(Chunk chunk, int unloadStage, List<Entity> unloadedEntities) {
@@ -866,14 +839,14 @@ public final class SystemHandler implements SystemManager {
                 if (EntityUtils.isStackable(entity)) {
                     StackedEntity stackedEntity = dataHandler.stackedEntityStore.remove(entity.getEntityId());
                     if (stackedEntity != null) {
-                        dataSerializer.saveEntity(stackedEntity);
+                        saveEntity(stackedEntity);
                         stackedEntity.clearFlags();
                         WStackedSpawner.forgetLinked(stackedEntity.getUniqueId());
                     }
                 } else if (entity instanceof Item) {
                     StackedItem stackedItem = dataHandler.stackedItemStore.remove(entity.getEntityId());
                     if (stackedItem != null)
-                        dataSerializer.saveItem(stackedItem);
+                        saveItem(stackedItem);
                 }
             }
         }
@@ -907,14 +880,6 @@ public final class SystemHandler implements SystemManager {
             EntityStorage.setMetadata(entity, EntityFlag.BYPASS_STACKING, true);
             return beforeSpawnConsumer == null || beforeSpawnConsumer.test(entity);
         }, afterSpawnConsumer);
-    }
-
-    /*
-     * Data serialization methods
-     */
-
-    public void setDataSerializer(IDataSerializer dataSerializer) {
-        this.dataSerializer = dataSerializer;
     }
 
     private static boolean hasImportantFlags(StackedEntity stackedEntity) {

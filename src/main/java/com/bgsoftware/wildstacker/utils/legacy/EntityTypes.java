@@ -1,13 +1,7 @@
 package com.bgsoftware.wildstacker.utils.legacy;
 
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import org.bukkit.entity.EntityType;
-import org.bukkit.entity.Guardian;
-import org.bukkit.entity.Horse;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.PigZombie;
-import org.bukkit.entity.Skeleton;
-import org.bukkit.entity.Zombie;
 
 public enum EntityTypes {
 
@@ -114,9 +108,9 @@ public enum EntityTypes {
             }
         }
 
-        bukkitTypeConverter[EntityType.MUSHROOM_COW.ordinal()] = EntityTypes.MOOSHROOM;
-        bukkitTypeConverter[EntityType.PIG_ZOMBIE.ordinal()] = EntityTypes.ZOMBIE_PIGMAN;
-        bukkitTypeConverter[EntityType.SNOWMAN.ordinal()] = EntityTypes.SNOW_GOLEM;
+        bukkitTypeConverter[EntityType.MOOSHROOM.ordinal()] = EntityTypes.MOOSHROOM;
+        bukkitTypeConverter[EntityType.ZOMBIFIED_PIGLIN.ordinal()] = EntityTypes.ZOMBIE_PIGMAN;
+        bukkitTypeConverter[EntityType.SNOW_GOLEM.ordinal()] = EntityTypes.SNOW_GOLEM;
     }
 
     public static EntityTypes fromName(String name) {
@@ -139,31 +133,6 @@ public enum EntityTypes {
     }
 
     public static EntityTypes fromEntity(LivingEntity livingEntity) {
-        if (ServerVersion.isLessThan(ServerVersion.v1_11)) {
-            if (livingEntity instanceof Horse) {
-                Horse horse = (Horse) livingEntity;
-                if (horse.getVariant() == Horse.Variant.DONKEY)
-                    return EntityTypes.DONKEY;
-                else if (horse.getVariant() == Horse.Variant.MULE)
-                    return EntityTypes.MULE;
-                else if (horse.getVariant() == Horse.Variant.SKELETON_HORSE)
-                    return EntityTypes.SKELETON_HORSE;
-                else if (horse.getVariant() == Horse.Variant.UNDEAD_HORSE)
-                    return EntityTypes.ZOMBIE_HORSE;
-                else
-                    return EntityTypes.HORSE;
-            }
-            if (livingEntity.getType().name().equals("GUARDIAN")) {
-                return ((Guardian) livingEntity).isElder() ? EntityTypes.ELDER_GUARDIAN : EntityTypes.GUARDIAN;
-            }
-            if (livingEntity instanceof Zombie && !(livingEntity instanceof PigZombie)) {
-                return ((Zombie) livingEntity).isVillager() ? EntityTypes.ZOMBIE_VILLAGER : EntityTypes.ZOMBIE;
-            }
-            if (livingEntity instanceof Skeleton) {
-                return ((Skeleton) livingEntity).getSkeletonType() == Skeleton.SkeletonType.WITHER ? EntityTypes.WITHER_SKELETON : EntityTypes.SKELETON;
-            }
-        }
-
         EntityTypes convertedType = bukkitTypeConverter[livingEntity.getType().ordinal()];
 
         if (convertedType == null)
@@ -177,19 +146,12 @@ public enum EntityTypes {
     }
 
     public boolean isRaider() {
-        return ServerVersion.isAtLeast(ServerVersion.v1_14) && (this == EVOKER || this == PILLAGER || this == VINDICATOR);
+        return this == EVOKER || this == PILLAGER || this == VINDICATOR;
     }
 
     public static boolean isRaider(EntityType entityType) {
-        if (!ServerVersion.isAtLeast(ServerVersion.v1_14))
-            return false;
-
-        try {
-            return EntityTypes.fromName(entityType.name()).isRaider();
-        } catch (Throwable error) {
-            return false;
-        }
-
+        EntityTypes convertedType = bukkitTypeConverter[entityType.ordinal()];
+        return convertedType != null && convertedType.isRaider();
     }
 
 }

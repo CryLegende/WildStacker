@@ -3,7 +3,6 @@ package com.bgsoftware.wildstacker.menu;
 import com.bgsoftware.wildstacker.Locale;
 import com.bgsoftware.wildstacker.api.objects.StackedBarrel;
 import com.bgsoftware.wildstacker.objects.WStackedBarrel;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.events.EventsCaller;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
@@ -101,7 +100,8 @@ public final class BarrelsPlaceMenu extends WildMenu {
     public void onMenuClose(InventoryCloseEvent e) {
         closeFlag = true;
 
-        StackedBarrel stackedBarrel = WStackedBarrel.of(location);
+        // Looked up only when there is a barrel: asking for one where there is none makes a new one
+        StackedBarrel stackedBarrel = plugin.getSystemManager().isStackedBarrel(location) ? WStackedBarrel.of(location) : null;
 
         int amount = 0;
         boolean dropAll = false;
@@ -112,39 +112,45 @@ public final class BarrelsPlaceMenu extends WildMenu {
             dropAll = true;
         }
 
-        if (!plugin.getSystemManager().isStackedBarrel(location))
+        if (stackedBarrel == null)
             dropAll = true;
 
         for (ItemStack itemStack : e.getInventory().getContents()) {
             if (isSimilar(itemStack) && !dropAll) {
                 amount += (itemStack.getAmount() * ItemUtils.getSpawnerItemAmount(itemStack));
             } else if (itemStack != null && itemStack.getType() != Material.AIR) {
-                ItemUtils.addItem(itemStack, e.getPlayer().getInventory(), stackedBarrel.getLocation());
+                ItemUtils.addItem(itemStack, e.getPlayer().getInventory(), location);
             }
         }
 
         if (amount != 0) {
             int limit = stackedBarrel.getStackLimit();
             int currentStackAmount = stackedBarrel.getStackAmount();
-            int increaseStackAmount = Math.min(amount, limit - currentStackAmount);
+            int increaseStackAmount = Math.max(0, Math.min(amount, limit - currentStackAmount));
 
             if (increaseStackAmount != amount) {
                 ItemStack toAdd = barrelItem.clone();
                 toAdd.setAmount(amount - increaseStackAmount);
-                ItemUtils.addItem(toAdd, e.getPlayer().getInventory(), stackedBarrel.getLocation());
+                ItemUtils.addItem(toAdd, e.getPlayer().getInventory(), location);
             }
 
-            if (EventsCaller.callBarrelPlaceInventoryEvent((Player) e.getPlayer(), stackedBarrel, increaseStackAmount)) {
+            if (increaseStackAmount == 0) {
+                // The barrel is full, everything was given back
+            } else if (EventsCaller.callBarrelPlaceInventoryEvent((Player) e.getPlayer(), stackedBarrel, increaseStackAmount)) {
                 int newStackAmount = stackedBarrel.increaseStackAmount(increaseStackAmount, true);
                 Locale.BARREL_UPDATE.send(e.getPlayer(), ItemUtils.getFormattedType(barrelItem), newStackAmount);
             } else {
-                ItemUtils.addItems(e.getInventory().getContents(), e.getPlayer().getInventory(), stackedBarrel.getLocation());
+                // Only what the barrel would have taken: the rest was already given back above
+                ItemStack refused = barrelItem.clone();
+                refused.setAmount(increaseStackAmount);
+                ItemUtils.addItem(refused, e.getPlayer().getInventory(), location);
             }
         }
 
         closeFlag = false;
 
-        ((WStackedBarrel) stackedBarrel).unlinkInventory(e.getInventory());
+        if (stackedBarrel != null)
+            ((WStackedBarrel) stackedBarrel).unlinkInventory(e.getInventory());
     }
 
     @Override
@@ -153,9 +159,7 @@ public final class BarrelsPlaceMenu extends WildMenu {
     }
 
     private boolean isSimilar(ItemStack barrelItem) {
-        return barrelItem != null && plugin.getProviders().canCreateBarrel(barrelItem) &&
-                this.barrelItem.getType() == barrelItem.getType() &&
-                (!ServerVersion.isLegacy() || this.barrelItem.getDurability() == barrelItem.getDurability());
+        return barrelItem != null && this.barrelItem.getType() == barrelItem.getType();
     }
 
 }

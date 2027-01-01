@@ -28,15 +28,15 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.inventory.ItemStack;
 
-import javax.annotation.Nullable;
 import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 
 @SuppressWarnings({"WeakerAccess", "all"})
 public final class DataHandler {
@@ -46,7 +46,9 @@ public final class DataHandler {
     public final StackedSpawnerStore stackedSpawnerStore = new StackedSpawnerStore();
     public final StackedBarrelStore stackedBarrelStore = new StackedBarrelStore();
 
-    public final Set<StackedObject> OBJECTS_TO_SAVE = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    // The last object marked at a place is the one which is saved. Two objects at the same location are equal: a set kept the
+    // first one, so the changes made after a chunk unloaded and loaded again before the save were not written.
+    private final Map<StackedObject, StackedObject> objectsToSave = new ConcurrentHashMap<>();
 
     private final WildStackerPlugin plugin;
 
@@ -93,13 +95,41 @@ public final class DataHandler {
         Executor.sync(() -> ((WStackedBarrel) stackedBarrel).removeHologram());
     }
 
-    public List<StackedObject> getStackedObjects() {
-        List<StackedObject> stackedObjects = new LinkedList<>();
-        this.stackedItemStore.collect(stackedObjects);
-        this.stackedEntityStore.collect(stackedObjects);
-        this.stackedSpawnerStore.collect(stackedObjects);
-        this.stackedBarrelStore.collect(stackedObjects);
-        return stackedObjects.isEmpty() ? Collections.emptyList() : stackedObjects;
+    public boolean removeIfStored(StackedSpawner stackedSpawner) {
+        if (!this.stackedSpawnerStore.remove(stackedSpawner.getLocation(), stackedSpawner))
+            return false;
+        Executor.sync(() -> ((WStackedSpawner) stackedSpawner).removeHologram());
+        return true;
+    }
+
+    public boolean removeIfStored(StackedBarrel stackedBarrel) {
+        if (!this.stackedBarrelStore.remove(stackedBarrel.getLocation(), stackedBarrel))
+            return false;
+        stackedBarrel.removeDisplayBlock();
+        Executor.sync(() -> ((WStackedBarrel) stackedBarrel).removeHologram());
+        return true;
+    }
+
+    public void markToBeSaved(StackedObject stackedObject) {
+        this.objectsToSave.put(stackedObject, stackedObject);
+    }
+
+    public void markToBeUnsaved(StackedObject stackedObject) {
+        this.objectsToSave.remove(stackedObject);
+    }
+
+    /**
+     * Takes the objects which wait for a save. One marked meanwhile stays for the next save.
+     */
+    public List<StackedObject> takeObjectsToSave() {
+        List<StackedObject> taken = new ArrayList<>();
+        for (StackedObject key : this.objectsToSave.keySet()) {
+            this.objectsToSave.computeIfPresent(key, (k, latest) -> {
+                taken.add(latest);
+                return null;
+            });
+        }
+        return taken;
     }
 
     public SQLDatabaseTransaction<?> insertSpawner(WStackedSpawner stackedSpawner,

@@ -1,27 +1,156 @@
 package com.bgsoftware.wildstacker.hooks;
 
+import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.objects.StackedSpawner;
 import com.bgsoftware.wildstacker.api.upgrades.SpawnerUpgrade;
+import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
+import com.bgsoftware.wildstacker.utils.events.EventsCaller;
+import com.bgsoftware.wildstacker.utils.items.ItemUtils;
+import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.block.CreatureSpawner;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.ItemMeta;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
-public interface SpawnersProvider {
+/**
+ * The item of a spawner, and what drops when a spawner is broken.
+ */
+public final class SpawnersProvider {
 
-    ItemStack getSpawnerItem(EntityType entityType, int amount, @Nullable SpawnerUpgrade spawnerUpgrade);
+    private final WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
 
-    EntityType getSpawnerType(ItemStack itemStack);
+    public ItemStack getSpawnerItem(EntityType entityType, int amount, @Nullable SpawnerUpgrade spawnerUpgrade) {
+        ItemStack itemStack = new ItemStack(Material.SPAWNER);
 
-    void handleSpawnerExplode(StackedSpawner stackedSpawner, Entity entity, Player ignite, int brokenAmount);
+        if (spawnerUpgrade != null && !spawnerUpgrade.isDefault()) {
+            itemStack = ItemUtils.setSpawnerUpgrade(itemStack, spawnerUpgrade.getId());
+        }
 
-    void handleSpawnerBreak(StackedSpawner stackedSpawner, Player player, int brokenAmount, boolean breakMenu);
+        int perStackAmount = amount;
 
-    void handleSpawnerPlace(CreatureSpawner creatureSpawner, ItemStack itemStack);
+        if (plugin.getSettings().getStackedItem) {
+            itemStack.setAmount(1);
+            itemStack = ItemUtils.setSpawnerItemAmount(itemStack, amount);
+        } else {
+            itemStack.setAmount(amount);
+            perStackAmount = 1;
+        }
 
-    void dropSpawner(StackedSpawner stackedSpawner, Player player, int brokenAmount);
+        ItemMeta itemMeta = itemStack.getItemMeta();
+
+        try {
+            BlockStateMeta blockStateMeta = (BlockStateMeta) itemMeta;
+            CreatureSpawner creatureSpawner = (CreatureSpawner) blockStateMeta.getBlockState();
+
+            creatureSpawner.setSpawnedType(entityType);
+
+            blockStateMeta.setBlockState(creatureSpawner);
+        } catch (Throwable ignored) {
+        }
+
+        String customName = plugin.getSettings().spawnerItemName;
+
+        if (!customName.equals("")) {
+            itemMeta.setDisplayName(customName.replace("{0}", perStackAmount + "")
+                    .replace("{1}", EntityUtils.getFormattedType(entityType.name()))
+                    .replace("{2}", spawnerUpgrade == null ? "" : spawnerUpgrade.getDisplayName()));
+        }
+
+        List<String> customLore = plugin.getSettings().spawnerItemLore;
+
+        if (!customLore.isEmpty()) {
+            List<String> lore = new ArrayList<>();
+            for (String line : customLore)
+                lore.add(line.replace("{0}", perStackAmount + "")
+                        .replace("{1}", EntityUtils.getFormattedType(entityType.name())));
+            itemMeta.setLore(lore);
+        }
+
+        itemStack.setItemMeta(itemMeta);
+
+        return itemStack;
+    }
+
+    public EntityType getSpawnerType(ItemStack itemStack) {
+        ItemMeta itemMeta = itemStack.getItemMeta();
+        EntityType spawnType = null;
+
+        try {
+            BlockStateMeta blockStateMeta = (BlockStateMeta) itemMeta;
+            spawnType = ((CreatureSpawner) blockStateMeta.getBlockState()).getSpawnedType();
+        } catch (Throwable ignored) {
+        }
+
+        if ((spawnType == EntityType.PIG || spawnType == null) && itemMeta.hasDisplayName()) {
+            String displayName = itemMeta.getDisplayName();
+            Matcher matcher = plugin.getSettings().SPAWNERS_PATTERN.matcher(displayName);
+            if (matcher.matches()) {
+                List<String> indexes = Stream.of("0", "1", "2")
+                        .sorted(Comparator.comparingInt(o -> displayName.indexOf("{" + o + "}"))).collect(Collectors.toList());
+                try {
+                    spawnType = EntityType.valueOf(matcher.group(indexes.indexOf("1") + 1).toUpperCase().replace(" ", "_"));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        return spawnType == null ? EntityType.PIG : spawnType;
+    }
+
+    public void handleSpawnerExplode(StackedSpawner stackedSpawner, Entity entity, Player ignite, int brokenAmount) {
+        if (!plugin.getSettings().explosionsDropSpawner || (!plugin.getSettings().explosionsWorlds.isEmpty() &&
+                !plugin.getSettings().explosionsWorlds.contains(stackedSpawner.getWorld().getName())))
+            return;
+
+        if (plugin.getSettings().explosionsBreakChance >= 100 || ThreadLocalRandom.current().nextInt(100) < plugin.getSettings().explosionsBreakChance)
+            _dropSpawner(stackedSpawner, ignite, brokenAmount, plugin.getSettings().explosionsDropToInventory);
+    }
+
+    public void handleSpawnerBreak(StackedSpawner stackedSpawner, Player player, int brokenAmount, boolean breakMenu) {
+        if (!breakMenu && (!plugin.getSettings().silkTouchSpawners || (!plugin.getSettings().silkWorlds.isEmpty() &&
+                !plugin.getSettings().silkWorlds.contains(stackedSpawner.getWorld().getName()))))
+            return;
+
+        if (breakMenu || (
+                (plugin.getSettings().silkTouchBreakChance >= 100 || ThreadLocalRandom.current().nextInt(100) < plugin.getSettings().silkTouchBreakChance) &&
+                        ((plugin.getSettings().dropSpawnerWithoutSilk && player.hasPermission("wildstacker.nosilkdrop")) ||
+                                (ItemUtils.isPickaxeAndHasSilkTouch(player.getInventory().getItemInHand()) && player.hasPermission("wildstacker.silktouch"))))) {
+            dropSpawner(stackedSpawner, player, brokenAmount);
+        }
+    }
+
+    public void handleSpawnerPlace(CreatureSpawner creatureSpawner, ItemStack itemStack) {
+        EntityType entityType = getSpawnerType(itemStack);
+        creatureSpawner.setSpawnedType(entityType);
+        creatureSpawner.update();
+    }
+
+    public void dropSpawner(StackedSpawner stackedSpawner, Player player, int brokenAmount) {
+        _dropSpawner(stackedSpawner, player, brokenAmount, plugin.getSettings().dropToInventory);
+    }
+
+    private void _dropSpawner(StackedSpawner stackedSpawner, Player player, int brokenAmount, boolean dropToInventory) {
+        ItemStack dropItem = EventsCaller.callSpawnerDropEvent(stackedSpawner, player, brokenAmount);
+        Location toDrop = ItemUtils.getSafeDropLocation(stackedSpawner.getLocation());
+
+        if (dropToInventory && player != null) {
+            ItemUtils.addItem(dropItem, player.getInventory(), toDrop);
+        } else {
+            ItemUtils.dropItem(dropItem, toDrop);
+        }
+    }
 
 }

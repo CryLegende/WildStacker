@@ -4,37 +4,17 @@ main: com.bgsoftware.wildstacker.WildStackerPlugin
 
 description: Stacking drops, entities, blocks and spawners into one object!
 website: https://bg-software.com/
+# Keep it: for a plugin this old, the server also reads the former names of materials and entities. The configs, the
+# loot tables and the items of the players still hold some.
 api-version: 1.13
 author: Ome_R
 
+# The only Minecraft version the plugin enables on, written by the build.
+minecraft-version: '${minecraft.version}'
+
 # Custom section used by DependenciesManager, which replaces softdepend.
 class-depends:
-  - Arconix
-  - Boss
-  - Citizens
-  - ClearLag
-  - CMI
-  - CoreProtect
-  - CrazyEnchantments
-  - CustomBosses
-  - EpicBosses
-  - EpicSpawners
-  - Factions
-  - Holograms
-  - HolographicDisplays
-  - MassiveCore
-  - mcMMO
-  - MineableSpawners
-  - MyPet
-  - MythicMobs
-  - FactionsTop
-  - PlotSquared
-  - ProtocolLib
-  - ShopGUIPlus
-  - SilkSpawners
   - Vault
-  - WildStackerEnchantsPatch
-  - WildTools
   - WorldEdit
   - WorldGuard
 
@@ -42,9 +22,7 @@ softdepend:
   - PlaceholderAPI
 
 loadbefore:
-  - ShopGUIPlus
   - SuperiorSkyblock2
-  - Multiverse-Core
 
 commands:
   stacker:

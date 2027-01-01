@@ -90,7 +90,7 @@ public final class SpawnerUpgradeMenu extends WildMenu {
         if (plugin.getSettings().spawnerUpgradesMultiplyStackAmount)
             upgradeCost *= stackedSpawner.getStackAmount();
 
-        if (upgradeCost > 0 && plugin.getProviders().getEconomyProvider().getMoneyInBank(player) < upgradeCost) {
+        if (upgradeCost > 0 && plugin.getProviders().getMoneyInBank(player) < upgradeCost) {
             Locale.SPAWNER_UPGRADE_NOT_ENOUGH_MONEY.send(player, GeneralUtils.format(upgradeCost));
             if (failureSound != null)
                 failureSound.playSound(player);
@@ -105,7 +105,7 @@ public final class SpawnerUpgradeMenu extends WildMenu {
         Locale.SPAWNER_UPGRADE_SUCCESS.send(player);
 
         if (upgradeCost > 0)
-            plugin.getProviders().getEconomyProvider().withdrawMoney(player, upgradeCost);
+            plugin.getProviders().withdrawMoney(player, upgradeCost);
 
         open(player, stackedSpawner);
     }

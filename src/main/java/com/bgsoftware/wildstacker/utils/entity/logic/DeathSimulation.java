@@ -6,11 +6,9 @@ import com.bgsoftware.wildstacker.api.enums.EntityFlag;
 import com.bgsoftware.wildstacker.api.enums.StackSplit;
 import com.bgsoftware.wildstacker.api.enums.UnstackResult;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
-import com.bgsoftware.wildstacker.hooks.listeners.IEntityDeathListener;
 import com.bgsoftware.wildstacker.nms.entity.IEntityWrapper;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntityDamageData;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.events.HandlerListWrapper;
@@ -31,6 +29,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Raider;
 import org.bukkit.entity.Villager;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.HandlerList;
@@ -38,30 +37,21 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
+import javax.annotation.Nullable;
 
 public final class DeathSimulation {
 
     private static final ReflectField<HandlerList> EVENT_DAMAGE_HANDLER_LIST = initializeEntityDamageHandlerListField();
 
     private static final WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
-
-    @Nullable
-    private static final Material CROSSBOW_TYPE = Materials.getMaterialOrNull("CROSSBOW");
-    @Nullable
-    private static final PotionEffectType BAD_OMEN = PotionEffectType.getByName("BAD_OMEN");
-    @Nullable
-    private static final EntityType WITHER_SKULL_TYPE = EntityUtils.getEntityTypeSafe("WITHER_SKULL");
 
     // per thread: entities die on several region threads at once
     private static final ThreadLocal<boolean[]> SWEEPING_EDGE_HANDLED = ThreadLocal.withInitial(() -> new boolean[1]);
@@ -83,7 +73,7 @@ public final class DeathSimulation {
             return new EntityDamageData(false, Collections.emptyMap());
 
         // We change WITHER_SKULL to the actual WITHER that shoot the skull
-        if (directKiller != null && directKiller.getType() == WITHER_SKULL_TYPE)
+        if (directKiller != null && directKiller.getType() == EntityType.WITHER_SKULL)
             directKiller = sourceKiller;
 
         boolean isSourceKillerPlayer = sourceKiller instanceof Player;
@@ -139,7 +129,7 @@ public final class DeathSimulation {
                 int fireAspectLevel = killerTool.getEnchantmentLevel(Enchantment.FIRE_ASPECT);
                 fireTicks = fireAspectLevel > 0 ? fireAspectLevel * 4 : livingEntity.getFireTicks();
 
-                lootBonusLevel = killerTool.getEnchantmentLevel(Enchantment.LOOT_BONUS_MOBS);
+                lootBonusLevel = killerTool.getEnchantmentLevel(Enchantment.LOOTING);
 
                 // Handle sweeping edge enchantment
                 boolean[] sweepingEdgeHandled = SWEEPING_EDGE_HANDLED.get();
@@ -199,9 +189,6 @@ public final class DeathSimulation {
                 int realStackAmount = stackedEntity.getStackAmount();
                 stackedEntity.setStackAmount(unstackAmount, false);
 
-                plugin.getProviders().notifyEntityDeathListeners(stackedEntity,
-                        IEntityDeathListener.Type.BEFORE_DEATH_EVENT);
-
                 int droppedExp = asyncXpResult >= 0 ? asyncXpResult : stackedEntity.getExp(unstackAmountExp, 0);
 
                 // We fire the entity_die game event
@@ -246,9 +233,6 @@ public final class DeathSimulation {
                 if (livingEntity.getType() != EntityType.ENDER_DRAGON)
                     livingEntity.setLastDamageCause(null);
 
-                plugin.getProviders().notifyEntityDeathListeners(stackedEntity,
-                        IEntityDeathListener.Type.AFTER_DEATH_EVENT);
-
                 finalDrops.removeIf(itemStack -> itemStack == null || itemStack.getType() == Material.AIR);
 
                 // Multiply items that weren't added in the first place
@@ -275,7 +259,7 @@ public final class DeathSimulation {
 
                     ItemStack killerTool = ((Player) sourceKiller).getItemInHand();
 
-                    if (killerTool.getType() == CROSSBOW_TYPE &&
+                    if (killerTool.getType() == Material.CROSSBOW &&
                             ((EntityDamageByEntityEvent) damageEvent).getDamager() instanceof Arrow)
                         plugin.getNMSEntities().awardCrossbowShot((Player) sourceKiller, livingEntity, killerTool);
                 }
@@ -394,7 +378,7 @@ public final class DeathSimulation {
         int damage = Materials.isSword(damagerTool.getType()) ? 1 : Materials.isTool(damagerTool.getType()) ? 2 : 0;
         ThreadLocalRandom random = ThreadLocalRandom.current();
         if (damage > 0) {
-            int unbreakingLevel = damagerTool.getEnchantmentLevel(Enchantment.DURABILITY);
+            int unbreakingLevel = damagerTool.getEnchantmentLevel(Enchantment.UNBREAKING);
             int damageDecrease = 0;
 
             for (int i = 0; unbreakingLevel > 0 && i < damage; i++) {
@@ -417,18 +401,7 @@ public final class DeathSimulation {
         if (killer == null || !EntityTypes.fromEntity(livingEntity).isRaider())
             return;
 
-        org.bukkit.entity.Raider raider = (org.bukkit.entity.Raider) livingEntity;
-
-        if (raider.isPatrolLeader() && ServerVersion.isLessThan(ServerVersion.v1_21)) {
-            killer.addPotionEffect(new PotionEffect(
-                    BAD_OMEN,
-                    120000,
-                    EntityUtils.getBadOmenAmplifier(killer),
-                    false
-            ));
-        }
-
-        plugin.getNMSWorld().attemptJoinRaid(killer, raider);
+        plugin.getNMSWorld().attemptJoinRaid(killer, (Raider) livingEntity);
     }
 
     private static List<ItemStack> subtract(List<ItemStack> list1, List<ItemStack> list2) {

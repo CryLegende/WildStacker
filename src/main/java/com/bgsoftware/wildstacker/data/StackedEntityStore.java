@@ -61,7 +61,7 @@ public class StackedEntityStore extends AbstractEntityDataStore<StackedEntity> {
 
             stackedEntity.setCustomName(DataSerializer.stripData(stackedEntity.getCustomName()));
         } else {
-            plugin.getSystemManager().getDataSerializer().loadEntity(stackedEntity);
+            plugin.getSystemManager().loadEntity(stackedEntity);
         }
     }
 

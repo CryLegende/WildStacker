@@ -20,14 +20,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @SuppressWarnings("unused")
 public final class ToolsListener implements Listener {
 
-    private final Map<UUID, StackedObject> simulateObjects = new HashMap<>();
+    private final Map<UUID, StackedObject> simulateObjects = new ConcurrentHashMap<>();
     private final WildStackerPlugin plugin;
 
     public ToolsListener(WildStackerPlugin plugin) {

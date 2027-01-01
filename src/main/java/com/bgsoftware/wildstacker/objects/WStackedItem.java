@@ -7,8 +7,6 @@ import com.bgsoftware.wildstacker.api.enums.UnstackResult;
 import com.bgsoftware.wildstacker.api.objects.StackedItem;
 import com.bgsoftware.wildstacker.api.objects.StackedObject;
 import com.bgsoftware.wildstacker.handlers.SettingsHandler;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
-import com.bgsoftware.wildstacker.utils.entity.EntitiesGetter;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.events.EventsCaller;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
@@ -23,10 +21,8 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
-import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.Map;
@@ -178,7 +174,7 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
 
     @Override
     public void updateName() {
-        if (!plugin.getSettings().itemsStackingEnabled || !ItemUtils.canPickup(object) || ServerVersion.isLessThan(ServerVersion.v1_8))
+        if (!plugin.getSettings().itemsStackingEnabled || !ItemUtils.canPickup(object))
             return;
 
         // The items pass comes here every second and a half for each item which found nobody to stack with
@@ -370,8 +366,6 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
          * (If it will, the leftovers will get stacked again - infinite loop)
          */
 
-        int originalStackAmount = getStackAmount();
-
         int maxStackAmount = itemStack.getMaxStackSize();
         boolean inventoryFull = false;
 
@@ -397,17 +391,8 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
             decreaseStackAmount(currentStackAmount - amountLeft, true);
         }
 
-        int finalStackAmount = getStackAmount();
-
-        if (finalStackAmount <= 0)
+        if (getStackAmount() <= 0)
             remove();
-
-        int givenAmount = originalStackAmount - finalStackAmount;
-
-        if (givenAmount > 0 && inventory instanceof PlayerInventory) {
-            plugin.getProviders().notifyStackedItemListeners((Player) ((PlayerInventory) inventory).getHolder(),
-                    object, givenAmount);
-        }
     }
 
     @Override
@@ -463,16 +448,8 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
                 (!plugin.getSettings().itemsMaxPickupDelay && !ItemUtils.canPickup(object)))
             return Optional.empty();
 
-        Optional<Item> nearbyItem = plugin.getNMSWorld().findNearbyItem(object, range, item -> ItemUtils.isStackable(item) &&
-                runStackCheck(WStackedItem.ofBypass(item)) == StackCheckResult.SUCCESS);
-
-        if (nearbyItem != null)
-            return nearbyItem.map(WStackedItem::ofBypass);
-
-        return EntitiesGetter.getNearbyEntities(object.getLocation(), range, ItemUtils::isStackable)
-                .map(entity -> WStackedItem.ofBypass((Item) entity))
-                .filter(stackedItem -> runStackCheck(stackedItem) == StackCheckResult.SUCCESS)
-                .findFirst();
+        return plugin.getNMSWorld().findNearbyItem(object, range, item -> ItemUtils.isStackable(item) &&
+                runStackCheck(WStackedItem.ofBypass(item)) == StackCheckResult.SUCCESS).map(WStackedItem::ofBypass);
     }
 
     @Override
@@ -496,11 +473,6 @@ public final class WStackedItem extends WAsyncStackedObject<Item> implements Sta
 
     private int giveItem(Inventory inventory, ItemStack itemStack) {
         Map<Integer, ItemStack> additionalItems = inventory.addItem(itemStack);
-
-        if (Materials.isBucket(itemStack.getType()))
-            ItemUtils.stackBucket(itemStack, inventory);
-        if (Materials.isSoup(itemStack))
-            ItemUtils.stackStew(itemStack, inventory);
 
         if (additionalItems.isEmpty())
             return 0;

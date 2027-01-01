@@ -17,6 +17,7 @@ import com.bgsoftware.wildstacker.utils.threads.StackService;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.CreatureSpawner;
@@ -57,8 +58,9 @@ public final class WStackedSpawner extends WStackedHologramObject<CreatureSpawne
     }
 
     public static StackedSpawner of(Block block) {
-        if (block.getState() instanceof CreatureSpawner)
-            return of((CreatureSpawner) block.getState());
+        // The state of a spawner is a full copy of it: only read for the ones not known yet
+        if (block.getType() == Material.SPAWNER)
+            return plugin.getSystemManager().getStackedSpawner(block.getLocation());
         throw new IllegalArgumentException("Only spawners can be applied to StackedSpawner object");
     }
 

@@ -3,7 +3,6 @@ package com.bgsoftware.wildstacker.command.commands;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.command.ICommand;
 import com.bgsoftware.wildstacker.objects.WStackedSpawner;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import com.google.common.collect.Sets;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -58,7 +57,7 @@ public final class CommandDebug implements ICommand {
 
         Block targetBlock = pl.getTargetBlock(getMaterials("AIR", "WATER", "STATIONARY_WATER"), 10);
 
-        if (targetBlock == null || targetBlock.getType() != Materials.SPAWNER.toBukkitType()) {
+        if (targetBlock == null || targetBlock.getType() != Material.SPAWNER) {
             sender.sendMessage(ChatColor.RED + "You must look directly at a spawner.");
             return;
         }

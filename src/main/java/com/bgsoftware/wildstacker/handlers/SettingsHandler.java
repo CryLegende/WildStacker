@@ -17,7 +17,6 @@ import com.bgsoftware.wildstacker.objects.WStackedBarrel;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.objects.WStackedItem;
 import com.bgsoftware.wildstacker.objects.WStackedSpawner;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.data.structures.Fast2EnumsArray;
 import com.bgsoftware.wildstacker.utils.data.structures.Fast2EnumsMap;
 import com.bgsoftware.wildstacker.utils.data.structures.Fast3EnumsArray;
@@ -35,6 +34,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EntityType;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -42,7 +42,6 @@ import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -76,7 +75,7 @@ public final class SettingsHandler {
     public final String giveItemName, killTaskTimeCommand;
     public final ItemStack inspectTool, simulateTool;
     public final boolean deleteInvalidWorlds, killTaskStackedEntities, killTaskUnstackedEntities,
-            killTaskStackedItems, killTaskUnstackedItems, killTaskSyncClearLagg;
+            killTaskStackedItems, killTaskUnstackedItems;
     public final Map<String, String> customNames;
     public final long killTaskInterval;
     public final Fast2EnumsArray<EntityType, SpawnCause> killTaskEntitiesWhitelist, killTaskEntitiesBlacklist;
@@ -85,11 +84,11 @@ public final class SettingsHandler {
 
     //Items settings
     public final boolean itemsStackingEnabled, itemsParticlesEnabled, itemsFixStackEnabled, itemsDisplayEnabled,
-            itemsUnstackedCustomName, itemsNamesToggleEnabled, itemsSoundEnabled, itemsMaxPickupDelay, storeItems;
+            itemsUnstackedCustomName, itemsSoundEnabled, itemsMaxPickupDelay, storeItems;
     public final List<String> itemsDisabledWorlds;
     public final FastEnumArray<Material> blacklistedItems, whitelistedItems;
     public final int itemsChunkLimit;
-    public final String itemsCustomName, itemsNamesToggleCommand;
+    public final String itemsCustomName;
     public final NameBuilder<StackedItem> itemsNameBuilder;
     public final FastEnumMap<Material, Integer> itemsMergeRadius, itemsLimits;
     public final List<ParticleWrapper> itemsParticles;
@@ -97,13 +96,13 @@ public final class SettingsHandler {
 
     //Entities settings
     public final boolean entitiesStackingEnabled, entitiesParticlesEnabled, linkedEntitiesEnabled, nerfedEntitiesTeleport,
-            stackDownEnabled, keepFireEnabled, mythicMobsCustomNameEnabled, stackAfterBreed, smartBreedingEnabled,
-            smartBreedingConsumeEntireInventory, entitiesHideNames, entitiesNamesToggleEnabled, entitiesFastKill,
+            stackDownEnabled, keepFireEnabled, stackAfterBreed, smartBreedingEnabled,
+            smartBreedingConsumeEntireInventory, entitiesHideNames, entitiesFastKill,
             entitiesClearEquipment, spawnCorpses, entitiesOneShotEnabled, storeEntities, superiorSkyblockHook,
             multiplyDrops, multiplyExp, multiplyArmadilloScutes, multiplyChickenEggs, multiplySnifferSeeds,
             multiplyTurtleScutes, spreadDamage, entitiesFillVehicles, islandLastEntityEnabled, islandLastEntityCoop;
     public final long entitiesStackInterval, islandLastEntityMessageCooldown, islandLastEntityIndirectDamage;
-    public final String entitiesCustomName, entitiesNamesToggleCommand;
+    public final String entitiesCustomName;
     public final NameBuilder<StackedEntity> entitiesNameBuilder;
     public final Sound entitiesExpPickupSound;
     public final int linkedEntitiesMaxDistance, entitiesChunkLimit;
@@ -149,14 +148,6 @@ public final class SettingsHandler {
     public final FastEnumMap<Material, Integer> barrelsMergeRadius, barrelsLimits;
     public final List<ParticleWrapper> barrelsParticles;
 
-    //Buckets settings
-    public final boolean bucketsStackerEnabled;
-    public final List<String> bucketsBlacklistedNames;
-    public final int bucketsMaxStack;
-
-    //Stews settings
-    public final boolean stewsStackingEnabled;
-    public final int stewsMaxStack;
     private YamlConfiguration particlesYaml = null;
 
     public SettingsHandler(WildStackerPlugin plugin) {
@@ -167,16 +158,7 @@ public final class SettingsHandler {
         if (!file.exists())
             plugin.saveResource("config.yml", false);
 
-        CommentedConfiguration cfg = CommentedConfiguration.loadConfiguration(file);
-
-        dataConvertor(cfg);
-
-        try {
-            cfg.syncWithConfig(file, plugin.getResource("config.yml"), CONFIG_IGNORED_SECTIONS);
-            cfg.save(file);
-        } catch (Exception ex) {
-            ex.printStackTrace();
-        }
+        CommentedConfiguration cfg = loadConfig(plugin, file);
 
         databaseType = cfg.getString("database.type").toUpperCase(Locale.ENGLISH);
         databaseMySQLAddress = cfg.getString("database.address");
@@ -208,7 +190,6 @@ public final class SettingsHandler {
         killTaskUnstackedEntities = cfg.getBoolean("kill-task.unstacked-entities", true);
         killTaskStackedItems = cfg.getBoolean("kill-task.stacked-items", true);
         killTaskUnstackedItems = cfg.getBoolean("kill-task.unstacked-items", true);
-        killTaskSyncClearLagg = cfg.getBoolean("kill-task.sync-clear-lagg", false);
         killTaskTimeCommand = cfg.getString("kill-task.time-command", "stacker timeleft");
         killTaskEntitiesWhitelist = Fast2EnumsArray.fromList(cfg.getStringList("kill-task.kill-entities.whitelist"),
                 EntityType.class, SpawnCause.class);
@@ -240,8 +221,6 @@ public final class SettingsHandler {
                 new NamePlaceholder<>("{2}", stackedItem -> ((WStackedItem) stackedItem).getCachedDisplayName().toUpperCase())
         );
         itemsDisplayEnabled = cfg.getBoolean("items.item-display", false);
-        itemsNamesToggleEnabled = cfg.getBoolean("items.names-toggle.enabled", false);
-        itemsNamesToggleCommand = cfg.getString("items.names-toggle.command", "stacker names item");
         itemsSoundEnabled = cfg.getBoolean("items.pickup-sound", true);
         itemsMaxPickupDelay = cfg.getBoolean("items.max-pickup-delay", false);
         itemsStackInterval = cfg.getLong("items.stack-interval", 0L);
@@ -289,7 +268,6 @@ public final class SettingsHandler {
         stackDownTypes = Fast2EnumsArray.fromList(cfg.getStringList("entities.stack-down.stack-down-types"),
                 EntityType.class, SpawnCause.class);
         keepFireEnabled = cfg.getBoolean("entities.keep-fire", true);
-        mythicMobsCustomNameEnabled = cfg.getBoolean("entities.mythic-mobs-custom-name", true);
         keepLowestHealth = Fast2EnumsArray.fromList(cfg.getStringList("entities.keep-lowest-health"),
                 EntityType.class, SpawnCause.class);
         persistentEntities = Fast2EnumsArray.fromList(cfg.getStringList("entities.persistent-entities"),
@@ -298,8 +276,6 @@ public final class SettingsHandler {
         smartBreedingEnabled = cfg.getBoolean("entities.smart-breeding.enabled", false);
         smartBreedingConsumeEntireInventory = cfg.getBoolean("entities.smart-breeding.consume-entire-inventory", false);
         entitiesHideNames = cfg.getBoolean("entities.hide-names", false);
-        entitiesNamesToggleEnabled = cfg.getBoolean("entities.names-toggle.enabled", false);
-        entitiesNamesToggleCommand = cfg.getString("entities.names-toggle.command", "stacker names entity");
         entitiesFastKill = cfg.getBoolean("entities.fast-kill", true);
         defaultUnstack = Fast2EnumsMap.fromSectionToInt(cfg.getConfigurationSection("entities.default-unstack"),
                 EntityType.class, SpawnCause.class);
@@ -507,18 +483,10 @@ public final class SettingsHandler {
             }
         }
 
-        boolean listenPaperPreSpawnEvent;
-        try {
-            Class.forName("com.destroystokyo.paper.event.entity.PreSpawnerSpawnEvent");
-            listenPaperPreSpawnEvent = cfg.getBoolean("spawners.listen-paper-pre-spawn-event");
-        } catch (ClassNotFoundException error) {
-            listenPaperPreSpawnEvent = false;
-        }
-
-        this.listenPaperPreSpawnEvent = listenPaperPreSpawnEvent;
+        listenPaperPreSpawnEvent = cfg.getBoolean("spawners.listen-paper-pre-spawn-event");
         spawnersUnstackedCustomName = cfg.getBoolean("spawners.unstacked-custom-name");
 
-        barrelsStackingEnabled = ServerVersion.isAtLeast(ServerVersion.v1_8) && cfg.getBoolean("barrels.enabled", true);
+        barrelsStackingEnabled = cfg.getBoolean("barrels.enabled", true);
         barrelsMergeRadius = FastEnumMap.fromSection(cfg.getConfigurationSection("barrels.merge-radius"), Material.class);
         barrelsParticlesEnabled = cfg.getBoolean("barrels.particles", true);
         barrelsParticles = getParticles(plugin, "barrels");
@@ -561,14 +529,6 @@ public final class SettingsHandler {
         dropStackedItem = cfg.getBoolean("barrels.drop-stacked-item", false);
         barrelsShiftPlaceStack = cfg.getBoolean("barrels.shift-place-stack", false);
 
-        bucketsStackerEnabled = cfg.getBoolean("buckets.enabled", true);
-        bucketsBlacklistedNames = cfg.getStringList("buckets.name-blacklist").stream()
-                .map(line -> ChatColor.translateAlternateColorCodes('&', line)).collect(Collectors.toList());
-        bucketsMaxStack = cfg.getInt("buckets.max-stack", 16);
-
-        stewsStackingEnabled = cfg.getBoolean("stews.enabled", true);
-        stewsMaxStack = cfg.getInt("stews.max-stack", 16);
-
         for (StackCheck check : StackCheck.values()) {
             check.setEnabled(cfg.getBoolean("entities.stack-checks." + check.name(), false));
         }
@@ -589,9 +549,41 @@ public final class SettingsHandler {
         WildStackerPlugin.log("Loading configuration done (Took " + (System.currentTimeMillis() - startTime) + "ms)");
     }
 
-    public static void reload() {
+    /**
+     * @throws InvalidConfigurationException If config.yml cannot be read: the settings in service are kept.
+     */
+    public static void reload() throws InvalidConfigurationException {
         WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
+        checkSyntax(new File(plugin.getDataFolder(), "config.yml"));
+        checkSyntax(new File(plugin.getDataFolder(), "custom-names.yml"));
         plugin.setSettings(new SettingsHandler(plugin));
+    }
+
+    private CommentedConfiguration loadConfig(WildStackerPlugin plugin, File file) {
+        try {
+            checkSyntax(file);
+        } catch (InvalidConfigurationException error) {
+            // Read anyway, it would count as an empty file and be written again with the default values.
+            WildStackerPlugin.log("&cconfig.yml cannot be read: the default settings are used and the file is left as it is.");
+            WildStackerPlugin.log("&c" + error.getMessage());
+            return CommentedConfiguration.loadConfiguration(plugin.getResource("config.yml"));
+        }
+
+        CommentedConfiguration cfg = CommentedConfiguration.loadConfiguration(file);
+
+        try {
+            cfg.syncWithConfig(file, plugin.getResource("config.yml"), CONFIG_IGNORED_SECTIONS);
+            cfg.save(file);
+        } catch (Exception ex) {
+            ex.printStackTrace();
+        }
+
+        return cfg;
+    }
+
+    private static void checkSyntax(File file) throws InvalidConfigurationException {
+        if (file.exists())
+            FileUtils.loadYaml(file);
     }
 
     private String getBoolean(boolean bool) {
@@ -644,163 +636,6 @@ public final class SettingsHandler {
         }
 
         return particleWrappers;
-    }
-
-    private void dataConvertor(YamlConfiguration cfg) {
-        if (cfg.contains("items.kill-all"))
-            cfg.set("kill-task.stacked-items", cfg.getBoolean("items.kill-all"));
-        if (cfg.contains("items.check-range"))
-            cfg.set("items.merge-radius", cfg.getLong("items.check-range"));
-        if (cfg.contains("items.save-interval"))
-            cfg.set("save-interval", cfg.getLong("items.save-interval"));
-        if (cfg.contains("items.blocked-materials"))
-            cfg.set("items.blacklist", cfg.getStringList("items.blocked-materials"));
-        if (cfg.contains("entities.check-range"))
-            cfg.set("entities.merge-radius", cfg.getLong("entities.check-range"));
-        if (cfg.contains("entities.reason-blacklist"))
-            cfg.set("entities.spawn-blacklist", cfg.getStringList("entities.reason-blacklist"));
-        if (cfg.contains("entities.kill-all.interval"))
-            cfg.set("kill-task.interval", cfg.getLong("entities.kill-all.interval"));
-        if (cfg.contains("entities.kill-all.clear-lagg"))
-            cfg.set("kill-task.sync-clear-lagg", cfg.getBoolean("entities.kill-all.clear-lagg"));
-        if (cfg.contains("kill-task.whitelist"))
-            cfg.set("kill-task.entities.whitelist", cfg.getStringList("kill-task.whitelist"));
-        if (cfg.contains("kill-task.blacklist"))
-            cfg.set("kill-task.entities.blacklist", cfg.getStringList("kill-task.blacklist"));
-        if (cfg.contains("kill-task.worlds"))
-            cfg.set("kill-task.entities.worlds", cfg.getStringList("kill-task.worlds"));
-        if (cfg.isBoolean("entities.keep-lowest-health")) {
-            if (cfg.getBoolean("entities.keep-lowest-health"))
-                cfg.set("entities.keep-lowest-health", Collections.singletonList("all"));
-            else
-                cfg.set("entities.keep-lowest-health", new ArrayList<>());
-        }
-        if (cfg.contains("spawners.holograms.custom-name"))
-            cfg.set("spawners.custom-name", cfg.getString("spawners.holograms.custom-name"));
-        if (cfg.contains("spawners.holograms.enabled") && !cfg.getBoolean("spawners.holograms.enabled"))
-            cfg.set("spawners.custom-name", "");
-        if (cfg.contains("items.custom-display"))
-            cfg.set("items.custom-display", null);
-        if (cfg.getConfigurationSection("spawners.break-menu") == null)
-            cfg.createSection("spawners.break-menu");
-        if (cfg.isBoolean("spawners.place-inventory"))
-            cfg.set("spawners.place-inventory.enabled", cfg.getBoolean("spawners.place-inventory"));
-        if (cfg.isBoolean("buckets-stacker"))
-            cfg.set("buckets-stacker.enabled", cfg.getBoolean("buckets-stacker"));
-        if (cfg.contains("entities.spawn-blacklist") || !cfg.getBoolean("mythic-mobs-stack", true)) {
-            List<String> blacklisted = cfg.getStringList("entities.blacklist");
-            if (cfg.contains("entities.spawn-blacklist"))
-                blacklisted.addAll(cfg.getStringList("entities.spawn-blacklist"));
-            if (!cfg.getBoolean("mythic-mobs-stack", true))
-                blacklisted.add("MYTHIC_MOBS");
-            cfg.set("entities.blacklist", blacklisted);
-        }
-        if (cfg.isBoolean("barrels.place-inventory"))
-            cfg.set("barrels.place-inventory.enabled", cfg.getBoolean("barrels.place-inventory"));
-        if (cfg.contains("items.buckets-stacker.enabled"))
-            cfg.set("buckets.enabled", cfg.getBoolean("items.buckets-stacker.enabled"));
-        if (cfg.contains("items.buckets-stacker.name-blacklist"))
-            cfg.set("buckets.name-blacklist", cfg.getStringList("items.buckets-stacker.name-blacklist"));
-        if (cfg.contains("items.buckets-stacker.max-stack"))
-            cfg.set("buckets.max-stack", cfg.getInt("items.buckets-stacker.max-stack"));
-        if (cfg.contains("entities.nerfed-spawning"))
-            cfg.set("entities.nerfed-entities.whitelist", cfg.getStringList("entities.nerfed-spawning"));
-        if (cfg.contains("entities.nerfed-worlds"))
-            cfg.set("entities.nerfed-entities.worlds", cfg.getStringList("entities.nerfed-worlds"));
-        if (cfg.contains("spawners.break-charge.amount")) {
-            List<String> mobs = cfg.getStringList("spawners.break-charge.whitelist");
-            if (mobs.isEmpty()) {
-                mobs.add("EXAMPLE_MOB");
-            }
-
-            for (String mob : mobs) {
-                cfg.set("spawners.break-charge." + mob + ".price", cfg.getInt("spawners.break-charge.amount"));
-                cfg.set("spawners.break-charge." + mob + ".multiply-stack-amount", cfg.getBoolean("spawners.break-charge.multiply-stack-amount"));
-            }
-
-            cfg.set("spawners.break-charge.amount", null);
-            cfg.set("spawners.break-charge.multiply-stack-amount", null);
-            cfg.set("spawners.break-charge.whitelist", null);
-        }
-        if (cfg.contains("spawners.place-charge.amount")) {
-            List<String> mobs = cfg.getStringList("spawners.place-charge.whitelist");
-            if (mobs.isEmpty()) {
-                mobs.add("EXAMPLE_MOB");
-            }
-
-            for (String mob : mobs) {
-                cfg.set("spawners.place-charge." + mob + ".price", cfg.getInt("spawners.place-charge.amount"));
-                cfg.set("spawners.place-charge." + mob + ".multiply-stack-amount", cfg.getBoolean("spawners.place-charge.multiply-stack-amount"));
-            }
-
-            cfg.set("spawners.place-charge.amount", null);
-            cfg.set("spawners.place-charge.multiply-stack-amount", null);
-            cfg.set("spawners.place-charge.whitelist", null);
-        }
-        if (cfg.contains("spawners.silk-spawners")) {
-            cfg.set("spawners.silk-touch", cfg.getConfigurationSection("spawners.silk-spawners"));
-            cfg.set("spawners.silk-spawners", null);
-        }
-        if (cfg.contains("spawners.silk-spawners.custom-name"))
-            cfg.set("spawners.spawner-item.name", cfg.getString("spawners.silk-spawners.custom-name"));
-        if (cfg.contains("spawners.silk-spawners.custom-lore"))
-            cfg.set("spawners.spawner-item.lore", cfg.getStringList("spawners.silk-spawners.custom-lore"));
-        if (cfg.contains("spawners.get-stacked-item"))
-            cfg.set("drop-stacked-item", cfg.getBoolean("spawners.get-stacked-item"));
-        if (cfg.contains("spawners.drop-without-silk"))
-            cfg.set("spawners.silk-touch.drop-without-silk", cfg.getBoolean("spawners.drop-without-silk"));
-        if (cfg.contains("spawners.silk-touch-break-chance"))
-            cfg.set("spawners.silk-touch.break-chance", cfg.getInt("spawners.silk-touch-break-chance"));
-        if (cfg.contains("spawners.silk-spawners.explosions-drop-spawner"))
-            cfg.set("spawners.explosions.enabled", cfg.getBoolean("spawners.silk-spawners.explosions-drop-spawner"));
-        if (cfg.contains("spawners.explosions-drop-to-inventory"))
-            cfg.set("spawners.explosions.drop-to-inventory", cfg.getBoolean("spawners.explosions-drop-to-inventory"));
-        if (cfg.contains("spawners.explosions-break-chance"))
-            cfg.set("spawners.explosions.break-chance", cfg.getBoolean("spawners.explosions-break-chance"));
-        if (cfg.contains("spawners.explosions-break-chance"))
-            cfg.set("spawners.explosions.break-chance", cfg.getBoolean("spawners.explosions-break-chance"));
-        if (cfg.contains("kill-task.entities"))
-            cfg.set("kill-task.kill-entities", cfg.getConfigurationSection("kill-task.entities"));
-        if (cfg.contains("kill-task.items"))
-            cfg.set("kill-task.kill-items", cfg.getConfigurationSection("kill-task.items"));
-        if (cfg.contains("entities.minimum-limits"))
-            cfg.set("entities.minimum-required", cfg.getConfigurationSection("entities.minimum-limits"));
-        if (cfg.isInt("items.merge-radius"))
-            cfg.set("items.merge-radius.all", cfg.getInt("items.merge-radius"));
-        if (cfg.isInt("entities.merge-radius"))
-            cfg.set("entities.merge-radius.all", cfg.getInt("entities.merge-radius"));
-        if (cfg.isInt("spawners.merge-radius"))
-            cfg.set("spawners.merge-radius.all", cfg.getInt("spawners.merge-radius"));
-        if (cfg.isInt("barrels.merge-radius"))
-            cfg.set("barrels.merge-radius.all", cfg.getInt("barrels.merge-radius"));
-        if (cfg.isBoolean("spawners.explosions-break-stack"))
-            cfg.set("spawners.explosions-break-percentage", cfg.getBoolean("spawners.explosions-break-stack") ? 100 : -1);
-        if (!cfg.contains("spawners.spawner-upgrades.ladders")) {
-            ConfigurationSection laddersSection = cfg.getConfigurationSection("spawners.spawner-upgrades");
-            cfg.set("spawners.spawner-upgrades", null);
-            cfg.set("spawners.spawner-upgrades.ladders", laddersSection);
-        }
-        if (cfg.contains("spawners.spawn-conditions")) {
-            ConfigurationSection spawnConditions = cfg.getConfigurationSection("spawners.spawn-conditions");
-            cfg.set("spawners.spawn-conditions", null);
-            cfg.set("spawners.spawners-override.spawn-conditions", spawnConditions);
-        }
-        if (cfg.contains("entities.next-stack-knockback")) {
-            cfg.set("entities.fast-kill", !cfg.getBoolean("entities.next-stack-knockback"));
-            cfg.set("entities.next-stack-knockback", null);
-        }
-        if (cfg.contains("items.pickup-sound.enabled")) {
-            cfg.set("items.pickup-sound", cfg.getBoolean("items.pickup-sound.enabled"));
-        }
-        if (cfg.isBoolean("entities.smart-breeding")) {
-            cfg.set("entities.smart-breeding.enabled", cfg.getBoolean("entities.smart-breeding"));
-        }
-        if (cfg.contains("entities.egg-lay-multiply")) {
-            cfg.set("entities.multiply-chicken-eggs", cfg.getBoolean("entities.egg-lay-multiply"));
-        }
-        if (cfg.contains("entities.scute-multiply")) {
-            cfg.set("entities.multiply-turtle-scutes", cfg.getBoolean("entities.scute-multiply"));
-        }
     }
 
     /**

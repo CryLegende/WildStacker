@@ -2,10 +2,10 @@ package com.bgsoftware.wildstacker.menu;
 
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.items.ItemBuilder;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -13,13 +13,13 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
+import javax.annotation.Nullable;
 
 public final class ConfigSectionEditorMenu extends WildMenu {
 
@@ -185,7 +185,7 @@ public final class ConfigSectionEditorMenu extends WildMenu {
             if (this.ignoredPaths.contains(path))
                 continue;
 
-            ItemBuilder itemBuilder = new ItemBuilder(Materials.CLOCK.toBukkitItem()).withName("&6" +
+            ItemBuilder itemBuilder = new ItemBuilder(new ItemStack(Material.CLOCK)).withName("&6" +
                     EntityUtils.format(path.replace("-", "_")
                             .replace(".", "_").replace(" ", "_")));
 

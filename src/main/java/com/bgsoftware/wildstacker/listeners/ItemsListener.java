@@ -1,27 +1,24 @@
 package com.bgsoftware.wildstacker.listeners;
 
-import com.bgsoftware.wildstacker.utils.InventoryHolders;
-import com.bgsoftware.common.reflection.ReflectMethod;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.enums.EntityFlag;
 import com.bgsoftware.wildstacker.api.objects.StackedItem;
-import com.bgsoftware.wildstacker.listeners.events.EventsListener;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.objects.WStackedItem;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
-import com.bgsoftware.wildstacker.utils.entity.EntitiesGetter;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
+import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Hopper;
+import org.bukkit.entity.Armadillo;
 import org.bukkit.entity.Chicken;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
-import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Turtle;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -31,7 +28,6 @@ import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
-import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
@@ -40,34 +36,60 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 @SuppressWarnings("unused")
 public final class ItemsListener implements Listener {
-
-    private static final ReflectMethod<Void> ENTITY_EQUIPMENT_SET_ITEM_IN_MAIN_HAND = new ReflectMethod<>(EntityEquipment.class, "setItemInMainHand", ItemStack.class);
 
     private final WildStackerPlugin plugin;
 
     public ItemsListener(WildStackerPlugin plugin) {
         this.plugin = plugin;
 
-        if (ServerVersion.isAtLeast(ServerVersion.v1_8))
-            plugin.getServer().getPluginManager().registerEvents(new MergeListener(plugin), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new MergeListener(plugin), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new BlockDropItemListener(plugin), plugin);
+    }
 
-        try {
-            Class.forName("org.bukkit.event.block.BlockDropItemEvent");
-            plugin.getServer().getPluginManager().registerEvents(new BlockDropItemListener(plugin), plugin);
-        } catch (Exception ignored) {
+    // The items a whole stack drops by itself: the server only counts the one mob it sees.
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onMobItemDrop(ItemSpawnEvent e) {
+        Item item = e.getEntity();
+        ItemStack itemStack = item.getItemStack();
+
+        switch (itemStack.getType()) {
+            case ARMADILLO_SCUTE:
+                if (plugin.getSettings().multiplyArmadilloScutes)
+                    multiplyDrop(item, itemStack, entity -> entity instanceof Armadillo);
+                break;
+            case TURTLE_SCUTE:
+                if (plugin.getSettings().multiplyTurtleScutes)
+                    multiplyDrop(item, itemStack, entity -> entity instanceof Turtle);
+                break;
+            default:
+                if (plugin.getSettings().multiplyChickenEggs && Materials.isChickenEgg(itemStack))
+                    multiplyDrop(item, itemStack, entity -> entity instanceof Chicken chicken &&
+                            plugin.getNMSEntities().getEggLayTime(chicken) <= 0);
+                break;
         }
+    }
 
-        EventsListener.registerArmadilloScuteDropListener(this::onArmadilloScuteDrop);
-        EventsListener.registerChickenEggLayListener(this::onChickenEggLay);
-        EventsListener.registerTurtleScuteDropListener(this::onTurtleScuteDrop);
+    private void multiplyDrop(Item item, ItemStack itemStack, Predicate<Entity> dropper) {
+        List<Entity> droppers = plugin.getNMSWorld().getNearbyEntities(item.getLocation(), 2, dropper);
+
+        if (droppers.isEmpty() || !EntityUtils.isStackable(droppers.get(0)))
+            return;
+
+        int stackAmount = WStackedEntity.of(droppers.get(0)).getStackAmount();
+
+        if (stackAmount > 1) {
+            itemStack.setAmount(itemStack.getAmount() * stackAmount);
+            item.setItemStack(itemStack);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onItemSpawn(ItemSpawnEvent e) {
-        if (!plugin.getSettings().itemsStackingEnabled || e.getEntity().getType() != EntityType.DROPPED_ITEM)
+        if (!plugin.getSettings().itemsStackingEnabled || e.getEntity().getType() != EntityType.ITEM)
             return;
 
         StackedItem stackedItem = WStackedItem.ofBypass(e.getEntity());
@@ -76,8 +98,6 @@ public final class ItemsListener implements Listener {
             return;
 
         ((WStackedItem) stackedItem).readSpawnedAmount();
-
-        EntitiesGetter.handleEntitySpawn(e.getEntity());
 
         int limit = stackedItem.getStackLimit();
 
@@ -132,51 +152,9 @@ public final class ItemsListener implements Listener {
         if (stackedItem.getStackAmount() > 1) {
             e.setCancelled(true);
             stackedItem.giveItemStack(e.getInventory());
-            InventoryHolder inventoryHolder = InventoryHolders.of(e.getInventory());
+            InventoryHolder inventoryHolder = e.getInventory().getHolder(false);
             if (inventoryHolder instanceof Hopper)
                 ((Hopper) inventoryHolder).getBlock().getState().update();
-        }
-    }
-
-    private void onArmadilloScuteDrop(Entity armadillo, Item armadilloScute) {
-        if (!plugin.getSettings().multiplyArmadilloScutes || !EntityUtils.isStackable(armadillo)) {
-            return;
-        }
-
-        int stackAmount = WStackedEntity.of(armadillo).getStackAmount();
-
-        if (stackAmount > 1) {
-            ItemStack armadilloScuteItem = armadilloScute.getItemStack();
-            armadilloScuteItem.setAmount(armadilloScuteItem.getAmount() * stackAmount);
-            armadilloScute.setItemStack(armadilloScuteItem);
-        }
-    }
-
-    private void onChickenEggLay(Chicken chicken, Item egg) {
-        if (!plugin.getSettings().multiplyChickenEggs || !EntityUtils.isStackable(chicken)) {
-            return;
-        }
-
-        int stackAmount = WStackedEntity.of(chicken).getStackAmount();
-
-        if (stackAmount > 1) {
-            ItemStack eggItem = egg.getItemStack();
-            eggItem.setAmount(eggItem.getAmount() * stackAmount);
-            egg.setItemStack(eggItem);
-        }
-    }
-
-    private void onTurtleScuteDrop(Entity turtle, Item turtleScute) {
-        if (!plugin.getSettings().multiplyTurtleScutes || !EntityUtils.isStackable(turtle)) {
-            return;
-        }
-
-        int stackAmount = WStackedEntity.of(turtle).getStackAmount();
-
-        if (stackAmount > 1) {
-            ItemStack turtleScuteItem = turtleScute.getItemStack();
-            turtleScuteItem.setAmount(turtleScuteItem.getAmount() * stackAmount);
-            turtleScute.setItemStack(turtleScuteItem);
         }
     }
 
@@ -193,14 +171,6 @@ public final class ItemsListener implements Listener {
             return false;
 
         return (int) Arrays.stream(location.getChunk().getEntities()).filter(entity -> entity instanceof Item).count() > chunkLimit;
-    }
-
-    private void setItemInHand(LivingEntity entity, ItemStack itemStack) {
-        if (ENTITY_EQUIPMENT_SET_ITEM_IN_MAIN_HAND.isValid()) {
-            ENTITY_EQUIPMENT_SET_ITEM_IN_MAIN_HAND.invoke(entity.getEquipment(), itemStack);
-        } else {
-            entity.getEquipment().setItemInHand(itemStack);
-        }
     }
 
     private static class MergeListener implements Listener {

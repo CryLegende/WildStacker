@@ -23,10 +23,6 @@ CHUNK_LIMIT_EXCEEDED: '&6&lWildStacker &7You exceeded the chunk limit of {0} for
 # Called when a player runs a command not in the required usage
 COMMAND_USAGE: '&6&lWildStacker &7Usage: /{0}'
 
-# Called when a player runs the entity names toggle command.
-ENTITY_NAMES_TOGGLE_ON: '&6&lWildStacker &7Entity names are now enabled.'
-ENTITY_NAMES_TOGGLE_OFF: '&6&lWildStacker &7Entity names are now disabled.'
-
 # Called when a player runs an invalid stacker sub-command.
 HELP_COMMAND_HEADER: '&8&m---------------&6&l WildStacker &8&m---------------'
 HELP_COMMAND_LINE: '&7- &6/{0} &8- &f{1}'
@@ -53,10 +49,6 @@ INSPECT_RECEIVE: '&6&lWildStacker &7You received x{0} inspect tool(s) from {1}.'
 SIMULATE_GIVE_PLAYER: '&6&lWildStacker &7Successfully gave {0} x{1} simulate tool(s).'
 SIMULATE_RECEIVE: '&6&lWildStacker &7You received x{0} simulate tool(s) from {1}.'
 
-# Called when a player runs the item names toggle command.
-ITEM_NAMES_TOGGLE_ON: '&6&lWildStacker &7Item names are now enabled.'
-ITEM_NAMES_TOGGLE_OFF: '&6&lWildStacker &7Item names are now disabled.'
-
 # Called when a kill-all task is running
 KILL_ALL_ANNOUNCEMENT: '&6&lWildStacker &7All stacked-entities and stacked-items were killed successfully!'
 KILL_ALL_REMAINING_TIME: '&6&lWildStacker &7All stacked-entities and stacked-items will be cleared in {0} seconds!'
@@ -73,6 +65,9 @@ ONLY_ONE_SPAWNER: '&6&lWildStacker &7You can only have one spawner in a radius o
 
 # Called when a player successfully reloaded all configuration files.
 RELOAD_SUCCESS: '&6&lWildStacker &7Successfully reloaded the configuration files.'
+
+# Called when a configuration file cannot be read. {0}: the file, the line and the problem
+RELOAD_FAILED: '&6&lWildStacker &cNothing was reloaded, the settings in service are kept: {0}'
 
 # Called when a player places / breaks a spawner
 SPAWNER_BREAK: '&6&lWildStacker &7You broke a {0} spawner (x{1}) and were charged for ${2}.'

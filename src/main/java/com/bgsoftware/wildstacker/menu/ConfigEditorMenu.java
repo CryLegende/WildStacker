@@ -3,9 +3,7 @@ package com.bgsoftware.wildstacker.menu;
 import com.bgsoftware.common.config.CommentedConfiguration;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.handlers.SettingsHandler;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.items.ItemBuilder;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -32,7 +30,7 @@ public final class ConfigEditorMenu extends WildMenu {
     private static final Map<UUID, Consumer<String>> PLAYER_CHAT_LISTENERS = new HashMap<>();
 
     private static final Set<String> MAIN_SECTION_IGNORED_PATHS = new HashSet<>(Arrays.asList(
-            "items", "entities", "buckets", "spawners", "barrels", "stews"));
+            "items", "entities", "spawners", "barrels"));
 
     private final CommentedConfiguration config = new CommentedConfiguration();
 
@@ -58,7 +56,7 @@ public final class ConfigEditorMenu extends WildMenu {
     protected Inventory buildInventory() {
         Inventory inventory = Bukkit.createInventory(this, 9 * 6, "" + ChatColor.GOLD + ChatColor.BOLD + "WildStacker");
 
-        ItemStack glassPane = new ItemBuilder(Materials.BLACK_STAINED_GLASS_PANE).withName("&6").build();
+        ItemStack glassPane = new ItemBuilder(Material.BLACK_STAINED_GLASS_PANE).withName("&6").build();
 
         for (int i = 0; i < 9; i++)
             inventory.setItem(i, glassPane);
@@ -75,7 +73,7 @@ public final class ConfigEditorMenu extends WildMenu {
         inventory.setItem(36, glassPane);
         inventory.setItem(44, glassPane);
 
-        inventory.setItem(19, new ItemBuilder(Materials.MAP)
+        inventory.setItem(19, new ItemBuilder(Material.FILLED_MAP)
                 .withName("&6General Settings").withLore("&7Click to edit general settings.").build());
 
         inventory.setItem(21, new ItemBuilder(Material.GOLD_INGOT)
@@ -84,17 +82,11 @@ public final class ConfigEditorMenu extends WildMenu {
         inventory.setItem(23, new ItemBuilder(Material.ROTTEN_FLESH)
                 .withName("&6Entities Settings").withLore("&7Click to edit entities settings.").build());
 
-        inventory.setItem(25, new ItemBuilder(Material.BUCKET)
-                .withName("&6Buckets Settings").withLore("&7Click to edit buckets settings.").build());
-
-        inventory.setItem(29, new ItemBuilder(Materials.SPAWNER)
+        inventory.setItem(29, new ItemBuilder(Material.SPAWNER)
                 .withName("&6Spawner Settings").withLore("&7Click to edit spawners settings.").build());
 
-        inventory.setItem(31, new ItemBuilder(Materials.CAULDRON)
+        inventory.setItem(31, new ItemBuilder(Material.CAULDRON)
                 .withName("&6Barrels Settings").withLore("&7Click to edit barrels settings.").build());
-
-        inventory.setItem(33, new ItemBuilder(Materials.MUSHROOM_STEW)
-                .withName("&6Stews Settings").withLore("&7Click to edit stews settings.").build());
 
         inventory.setItem(49, new ItemBuilder(Material.EMERALD)
                 .withName("&aSave Changes").withLore("&7Click to save all changes.").build());
@@ -120,22 +112,11 @@ public final class ConfigEditorMenu extends WildMenu {
             case 23:
                 nextMenu = new ConfigSectionEditorMenu(this.config.getConfigurationSection("entities"));
                 break;
-            case 25:
-                nextMenu = new ConfigSectionEditorMenu(this.config.getConfigurationSection("buckets"));
-                break;
             case 29:
                 nextMenu = new ConfigSectionEditorMenu(this.config.getConfigurationSection("spawners"));
                 break;
             case 31:
-                if (ServerVersion.isEquals(ServerVersion.v1_7)) {
-                    e.getWhoClicked().sendMessage(ChatColor.RED + "Barrels are based on armor-stands, and therefore - disabled in 1.7");
-                    return;
-                } else {
-                    nextMenu = new ConfigSectionEditorMenu(this.config.getConfigurationSection("barrels"));
-                }
-                break;
-            case 33:
-                nextMenu = new ConfigSectionEditorMenu(this.config.getConfigurationSection("stews"));
+                nextMenu = new ConfigSectionEditorMenu(this.config.getConfigurationSection("barrels"));
                 break;
             case 49:
                 Executor.async(() -> {

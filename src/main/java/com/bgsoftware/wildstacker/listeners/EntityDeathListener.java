@@ -5,7 +5,6 @@ import com.bgsoftware.wildstacker.api.enums.EntityFlag;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.entity.EntityDamageData;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
@@ -17,6 +16,8 @@ import com.google.common.base.Functions;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
 import org.bukkit.Bukkit;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -126,43 +127,11 @@ public class EntityDeathListener implements Listener {
         }
     }
 
-    private static final Class<?> ATTRIBUTE_CLASS;
-    private static final Object MAX_HEALTH_ATTRIBUTE;
-    private static final java.lang.reflect.Method ATTRIBUTE_BASE_VALUE;
-
-    static {
-        Class<?> attributeClass = null;
-        Object maxHealth = null;
-        java.lang.reflect.Method baseValue = null;
-        try {
-            attributeClass = Class.forName("org.bukkit.attribute.Attribute");
-            for (String name : new String[]{"MAX_HEALTH", "GENERIC_MAX_HEALTH"}) {
-                try {
-                    maxHealth = attributeClass.getField(name).get(null);
-                    break;
-                } catch (Throwable ignored) {
-                }
-            }
-            baseValue = Class.forName("org.bukkit.attribute.AttributeInstance").getMethod("getBaseValue");
-        } catch (Throwable ignored) {
-        }
-        ATTRIBUTE_CLASS = attributeClass;
-        MAX_HEALTH_ATTRIBUTE = maxHealth;
-        ATTRIBUTE_BASE_VALUE = baseValue;
-    }
-
     // Base max health of the type (without the leader zombie bonus or other modifiers); MAX_VALUE when unknown,
     // which keeps the vanilla rule (the leader's own health).
     private static double baseMaxHealth(LivingEntity entity) {
-        if (ATTRIBUTE_CLASS == null || MAX_HEALTH_ATTRIBUTE == null || ATTRIBUTE_BASE_VALUE == null)
-            return Double.MAX_VALUE;
-        try {
-            Object attribute = LivingEntity.class.getMethod("getAttribute", ATTRIBUTE_CLASS).invoke(entity, MAX_HEALTH_ATTRIBUTE);
-            if (attribute != null)
-                return ((Number) ATTRIBUTE_BASE_VALUE.invoke(attribute)).doubleValue();
-        } catch (Throwable ignored) {
-        }
-        return Double.MAX_VALUE;
+        AttributeInstance maxHealth = entity.getAttribute(Attribute.MAX_HEALTH);
+        return maxHealth == null ? Double.MAX_VALUE : maxHealth.getBaseValue();
     }
 
     private EntityDamageData handleEntityDamageInternal(EntityDamageEvent damageEvent, StackedEntity stackedEntity, boolean fromDeathEvent) {
@@ -214,17 +183,9 @@ public class EntityDeathListener implements Listener {
         }
     }
 
-    private void restoreDamageResult(EntityDamageData damageResult, EntityDamageEvent damageEvent) {
+    private static void restoreDamageResult(EntityDamageData damageResult, EntityDamageEvent damageEvent) {
         damageEvent.setCancelled(damageResult.isCancelled());
-
-        if (ServerVersion.isEquals(ServerVersion.v1_8) && damageResult.isShouldEntityDie()) {
-            // In 1.8, EntityLiving#die does not check for dead flag, causing the entity to actually die.
-            // Therefore, we set the health to 0.1 and later restore it.
-            plugin.getNMSEntities().setHealthDirectly((LivingEntity) damageEvent.getEntity(), 0.01f, true);
-            damageEvent.setDamage(0);
-        } else {
-            damageResult.applyToEvent(damageEvent);
-        }
+        damageResult.applyToEvent(damageEvent);
     }
 
     private static EntityDamageEvent createDamageEvent(Entity entity, EntityDamageEvent.DamageCause damageCause, double damage, Entity damager) {

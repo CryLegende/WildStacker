@@ -1,13 +1,10 @@
 package com.bgsoftware.wildstacker.utils.entity;
 
-import com.bgsoftware.common.reflection.ReflectMethod;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
 import com.bgsoftware.wildstacker.api.enums.EntityFlag;
 import com.bgsoftware.wildstacker.api.enums.SpawnCause;
 import com.bgsoftware.wildstacker.api.enums.StackCheckResult;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
-import com.bgsoftware.wildstacker.nms.entity.INMSEntityEquipment;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
 import org.bukkit.Bukkit;
@@ -22,6 +19,7 @@ import org.bukkit.entity.Animals;
 import org.bukkit.entity.Axolotl;
 import org.bukkit.entity.Bat;
 import org.bukkit.entity.Cat;
+import org.bukkit.entity.ChestedHorse;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Enderman;
 import org.bukkit.entity.Entity;
@@ -32,7 +30,6 @@ import org.bukkit.entity.GlowSquid;
 import org.bukkit.entity.Goat;
 import org.bukkit.entity.Guardian;
 import org.bukkit.entity.Horse;
-import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Llama;
 import org.bukkit.entity.MushroomCow;
@@ -61,40 +58,21 @@ import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.projectiles.ProjectileSource;
 
-import javax.annotation.Nullable;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
+import javax.annotation.Nullable;
 
 @SuppressWarnings("UnusedReturnValue")
 public final class EntityUtils {
 
-    private static final ReflectMethod<Entity> GET_SHOULDER_ENTITY_RIGHT = new ReflectMethod<>(HumanEntity.class, "getShoulderEntityRight");
-    private static final ReflectMethod<Void> SET_SHOULDER_ENTITY_RIGHT = new ReflectMethod<>(HumanEntity.class, "setShoulderEntityRight", Entity.class);
-    private static final ReflectMethod<Entity> GET_SHOULDER_ENTITY_LEFT = new ReflectMethod<>(HumanEntity.class, "getShoulderEntityLeft");
-    private static final ReflectMethod<Void> SET_SHOULDER_ENTITY_LEFT = new ReflectMethod<>(HumanEntity.class, "setShoulderEntityLeft", Entity.class);
-
     private static final WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
-    private static final Enchantment CURSE_OF_VANISH = Arrays.stream(Enchantment.values())
-            .filter(enchantment -> enchantment.getName() != null && enchantment.getName().equals("VANISHING_CURSE"))
-            .findFirst().orElse(null);
-
-    @Nullable
-    private static final EntityType ARMOR_STAND = getEntityTypeSafe("ARMOR_STAND");
-    @Nullable
-    private static final EntityType MANNEQUIN = getEntityTypeSafe("MANNEQUIN");
-    @Nullable
-    private static final PotionEffectType BAD_OMEN = PotionEffectType.getByName("BAD_OMEN");
 
     public static String getFormattedType(String typeName) {
         if (typeName.contains(String.valueOf(ChatColor.COLOR_CHAR)))
@@ -150,22 +128,21 @@ public final class EntityUtils {
     }
 
     public static void removeParrotIfShoulder(Parrot parrot) {
-        if (GET_SHOULDER_ENTITY_RIGHT.isValid()) {
-            EntitiesGetter.getNearbyEntities(((Animals) parrot).getLocation(), 1, entity -> entity instanceof Player).forEach(entity -> {
-                if (parrot.equals(GET_SHOULDER_ENTITY_RIGHT.invoke(entity))) {
-                    SET_SHOULDER_ENTITY_RIGHT.invoke(entity, (Object) null);
-                }
-                if (parrot.equals(GET_SHOULDER_ENTITY_LEFT.invoke(entity))) {
-                    SET_SHOULDER_ENTITY_LEFT.invoke(entity, (Object) null);
-                }
-            });
+        for (Entity entity : plugin.getNMSWorld().getNearbyEntities(((Animals) parrot).getLocation(), 1, Player.class::isInstance)) {
+            Player player = (Player) entity;
+            if (parrot.equals(player.getShoulderEntityRight()))
+                player.setShoulderEntityRight(null);
+            if (parrot.equals(player.getShoulderEntityLeft()))
+                player.setShoulderEntityLeft(null);
         }
     }
 
     public static boolean isStackable(Entity entity) {
+        if (!(entity instanceof LivingEntity))
+            return false;
+
         EntityType entityType = entity.getType();
-        return entity instanceof LivingEntity && entityType != ARMOR_STAND && entityType != MANNEQUIN &&
-                entityType != EntityType.PLAYER && plugin.getProviders().checkStackEntity(entity) == null;
+        return entityType != EntityType.PLAYER && entityType != EntityType.ARMOR_STAND && entityType != EntityType.MANNEQUIN;
     }
 
     public static void giveExp(Player player, int amount) {
@@ -173,13 +150,10 @@ public final class EntityUtils {
     }
 
     public static void spawnExp(Location location, int amount) {
-        Optional<Entity> closestOrb = EntitiesGetter.getNearbyEntities(location, 2, entity ->
-                entity instanceof ExperienceOrb).findFirst();
+        List<Entity> orbs = plugin.getNMSWorld().getNearbyEntities(location, 2, ExperienceOrb.class::isInstance);
 
-        ExperienceOrb experienceOrb;
-
-        if (closestOrb.isPresent()) {
-            experienceOrb = (ExperienceOrb) closestOrb.get();
+        if (!orbs.isEmpty()) {
+            ExperienceOrb experienceOrb = (ExperienceOrb) orbs.get(0);
             experienceOrb.setExperience(experienceOrb.getExperience() + amount);
         } else {
             plugin.getNMSEntities().spawnExpOrb(location, SpawnCause.DEFAULT, amount);
@@ -189,33 +163,11 @@ public final class EntityUtils {
     public static String getEntityName(StackedEntity stackedEntity) {
         int stackAmount = stackedEntity.getStackAmount();
 
-        if (stackedEntity.getCustomName() != null) {
-            String customNameProvider = plugin.getProviders().getCustomName(stackedEntity);
-            if (customNameProvider != null)
-                return customNameProvider.replace("{}", String.valueOf(stackAmount));
-        }
-
         if (plugin.getSettings().entitiesCustomName.isEmpty())
             throw new NullPointerException();
 
         return stackAmount <= 1 && stackedEntity.isDefaultUpgrade() ? "" :
                 plugin.getSettings().entitiesNameBuilder.build(stackedEntity);
-    }
-
-    public static int getBadOmenAmplifier(Player player) {
-        int amplifier = 0;
-
-        for (PotionEffect potionEffect : player.getActivePotionEffects()) {
-            if (potionEffect.getType() == BAD_OMEN) {
-                amplifier = potionEffect.getAmplifier() + 1;
-                break;
-            }
-        }
-
-        if (amplifier >= 0 && amplifier <= 5)
-            player.removePotionEffect(BAD_OMEN);
-
-        return Math.max(0, Math.min(5, amplifier));
     }
 
     @SuppressWarnings("all")
@@ -230,11 +182,6 @@ public final class EntityUtils {
         // Demo entities only need to be of the same type to considered being similar
         if (stackedEntity1.hasFlag(EntityFlag.DEMO_ENTITY) || stackedEntity2.hasFlag(EntityFlag.DEMO_ENTITY))
             return StackCheckResult.SUCCESS;
-
-        StackCheckResult customSimilarityResult = plugin.getProviders().areSimilar(en1, en2);
-        if (customSimilarityResult != StackCheckResult.SUCCESS) {
-            return customSimilarityResult;
-        }
 
         EntityTypes entityType = EntityTypes.fromEntity(en1);
 
@@ -496,21 +443,18 @@ public final class EntityUtils {
     public static List<ItemStack> getEquipment(LivingEntity livingEntity, int lootBonusLevel) {
         List<ItemStack> drops = new LinkedList<>();
 
-        EntityEquipment bukkitEntityEquipment = livingEntity.getEquipment();
-        INMSEntityEquipment entityEquipment = plugin.getNMSAdapter().createEntityEquipmentWrapper(bukkitEntityEquipment);
+        EntityEquipment equipment = livingEntity.getEquipment();
 
-        addDropArmor(drops, livingEntity, entityEquipment.getItemInMainHand(), lootBonusLevel,
-                entityEquipment.getItemInMainHandDropChance());
+        addDropArmor(drops, livingEntity, equipment.getItemInMainHand(), lootBonusLevel,
+                equipment.getItemInMainHandDropChance());
 
-        if (ServerVersion.isAtLeast(ServerVersion.v1_9)) {
-            addDropArmor(drops, livingEntity, entityEquipment.getItemInOffHand(), lootBonusLevel,
-                    entityEquipment.getItemInOffHandDropChance());
-        }
+        addDropArmor(drops, livingEntity, equipment.getItemInOffHand(), lootBonusLevel,
+                equipment.getItemInOffHandDropChance());
 
-        addDropArmor(drops, livingEntity, bukkitEntityEquipment.getHelmet(), lootBonusLevel, bukkitEntityEquipment.getHelmetDropChance());
-        addDropArmor(drops, livingEntity, bukkitEntityEquipment.getChestplate(), lootBonusLevel, bukkitEntityEquipment.getChestplateDropChance());
-        addDropArmor(drops, livingEntity, bukkitEntityEquipment.getLeggings(), lootBonusLevel, bukkitEntityEquipment.getLeggingsDropChance());
-        addDropArmor(drops, livingEntity, bukkitEntityEquipment.getBoots(), lootBonusLevel, bukkitEntityEquipment.getBootsDropChance());
+        addDropArmor(drops, livingEntity, equipment.getHelmet(), lootBonusLevel, equipment.getHelmetDropChance());
+        addDropArmor(drops, livingEntity, equipment.getChestplate(), lootBonusLevel, equipment.getChestplateDropChance());
+        addDropArmor(drops, livingEntity, equipment.getLeggings(), lootBonusLevel, equipment.getLeggingsDropChance());
+        addDropArmor(drops, livingEntity, equipment.getBoots(), lootBonusLevel, equipment.getBootsDropChance());
 
         switch (EntityTypes.fromEntity(livingEntity)) {
             case PIG:
@@ -531,27 +475,16 @@ public final class EntityUtils {
             case ZOMBIE_HORSE:
             case LLAMA:
             case TRADER_LLAMA: {
-                Inventory inventory;
-
-                if (livingEntity instanceof Horse) {
-                    inventory = ((Horse) livingEntity).getInventory();
-                } else {
-                    inventory = ((InventoryHolder) livingEntity).getInventory();
-                }
+                Inventory inventory = ((InventoryHolder) livingEntity).getInventory();
 
                 for (ItemStack itemStack : inventory.getContents()) {
                     if (itemStack != null && itemStack.getType() != Material.AIR &&
-                            (CURSE_OF_VANISH == null || itemStack.getEnchantmentLevel(CURSE_OF_VANISH) <= 0))
+                            itemStack.getEnchantmentLevel(Enchantment.VANISHING_CURSE) <= 0)
                         drops.add(itemStack);
                 }
 
-                try {
-                    if (livingEntity instanceof org.bukkit.entity.ChestedHorse && ((org.bukkit.entity.ChestedHorse) livingEntity).isCarryingChest())
-                        drops.add(new ItemStack(Material.CHEST));
-                } catch (Throwable ex) {
-                    if (livingEntity instanceof Horse && ((Horse) livingEntity).isCarryingChest())
-                        drops.add(new ItemStack(Material.CHEST));
-                }
+                if (livingEntity instanceof ChestedHorse chestedHorse && chestedHorse.isCarryingChest())
+                    drops.add(new ItemStack(Material.CHEST));
 
                 break;
             }
@@ -568,21 +501,19 @@ public final class EntityUtils {
     public static Set<Material> getEquipmentMaterials(LivingEntity livingEntity) {
         Set<Material> materials = EnumSet.noneOf(Material.class);
 
-        EntityEquipment bukkitEntityEquipment = livingEntity.getEquipment();
-        if (bukkitEntityEquipment == null)
+        EntityEquipment equipment = livingEntity.getEquipment();
+        if (equipment == null)
             return materials;
 
-        INMSEntityEquipment entityEquipment = plugin.getNMSAdapter().createEntityEquipmentWrapper(bukkitEntityEquipment);
 
-        addEquipmentMaterial(materials, entityEquipment.getItemInMainHand());
+        addEquipmentMaterial(materials, equipment.getItemInMainHand());
 
-        if (ServerVersion.isAtLeast(ServerVersion.v1_9))
-            addEquipmentMaterial(materials, entityEquipment.getItemInOffHand());
+        addEquipmentMaterial(materials, equipment.getItemInOffHand());
 
-        addEquipmentMaterial(materials, bukkitEntityEquipment.getHelmet());
-        addEquipmentMaterial(materials, bukkitEntityEquipment.getChestplate());
-        addEquipmentMaterial(materials, bukkitEntityEquipment.getLeggings());
-        addEquipmentMaterial(materials, bukkitEntityEquipment.getBoots());
+        addEquipmentMaterial(materials, equipment.getHelmet());
+        addEquipmentMaterial(materials, equipment.getChestplate());
+        addEquipmentMaterial(materials, equipment.getLeggings());
+        addEquipmentMaterial(materials, equipment.getBoots());
 
         return materials;
     }
@@ -599,26 +530,25 @@ public final class EntityUtils {
         }
 
         boolean clearEquipment = plugin.getSettings().entitiesClearEquipment;
-        EntityEquipment bukkitEntityEquipment = livingEntity.getEquipment();
-        INMSEntityEquipment entityEquipment = plugin.getNMSAdapter().createEntityEquipmentWrapper(bukkitEntityEquipment);
+        EntityEquipment equipment = livingEntity.getEquipment();
 
-        if (clearEquipment || entityEquipment.getItemInMainHandDropChance() >= 2.0F)
-            entityEquipment.setItemInMainHand(new ItemStack(Material.AIR));
+        if (clearEquipment || equipment.getItemInMainHandDropChance() >= 2.0F)
+            equipment.setItemInMainHand(new ItemStack(Material.AIR));
 
-        if (ServerVersion.isAtLeast(ServerVersion.v1_9) && (clearEquipment || entityEquipment.getItemInOffHandDropChance() >= 2.0F))
-            entityEquipment.setItemInOffHand(new ItemStack(Material.AIR));
+        if (clearEquipment || equipment.getItemInOffHandDropChance() >= 2.0F)
+            equipment.setItemInOffHand(new ItemStack(Material.AIR));
 
-        if (clearEquipment || bukkitEntityEquipment.getHelmetDropChance() >= 2.0F)
-            bukkitEntityEquipment.setHelmet(new ItemStack(Material.AIR));
+        if (clearEquipment || equipment.getHelmetDropChance() >= 2.0F)
+            equipment.setHelmet(new ItemStack(Material.AIR));
 
-        if (clearEquipment || bukkitEntityEquipment.getChestplateDropChance() >= 2.0F)
-            bukkitEntityEquipment.setChestplate(new ItemStack(Material.AIR));
+        if (clearEquipment || equipment.getChestplateDropChance() >= 2.0F)
+            equipment.setChestplate(new ItemStack(Material.AIR));
 
-        if (clearEquipment || bukkitEntityEquipment.getLeggingsDropChance() >= 2.0F)
-            bukkitEntityEquipment.setLeggings(new ItemStack(Material.AIR));
+        if (clearEquipment || equipment.getLeggingsDropChance() >= 2.0F)
+            equipment.setLeggings(new ItemStack(Material.AIR));
 
-        if (clearEquipment || bukkitEntityEquipment.getBootsDropChance() >= 2.0F)
-            bukkitEntityEquipment.setBoots(new ItemStack(Material.AIR));
+        if (clearEquipment || equipment.getBootsDropChance() >= 2.0F)
+            equipment.setBoots(new ItemStack(Material.AIR));
 
         switch (EntityTypes.fromEntity(livingEntity)) {
             case PIG:
@@ -637,24 +567,13 @@ public final class EntityUtils {
             case ZOMBIE_HORSE:
             case LLAMA:
             case TRADER_LLAMA: {
-                Inventory inventory;
-
-                if (livingEntity instanceof Horse) {
-                    inventory = ((Horse) livingEntity).getInventory();
-                } else {
-                    inventory = ((InventoryHolder) livingEntity).getInventory();
-                }
+                Inventory inventory = ((InventoryHolder) livingEntity).getInventory();
 
                 for (int i = 0; i < inventory.getSize(); i++)
                     inventory.setItem(i, new ItemStack(Material.AIR));
 
-                try {
-                    if (livingEntity instanceof org.bukkit.entity.ChestedHorse)
-                        ((org.bukkit.entity.ChestedHorse) livingEntity).setCarryingChest(false);
-                } catch (Throwable ex) {
-                    if (livingEntity instanceof Horse)
-                        ((Horse) livingEntity).setCarryingChest(false);
-                }
+                if (livingEntity instanceof ChestedHorse chestedHorse)
+                    chestedHorse.setCarryingChest(false);
 
                 break;
             }
@@ -701,27 +620,17 @@ public final class EntityUtils {
         return damager;
     }
 
-    @Nullable
-    public static EntityType getEntityTypeSafe(String entityType) {
-        try {
-            return EntityType.valueOf(entityType);
-        } catch (IllegalArgumentException error) {
-            return null;
-        }
-    }
-
     private static void addDropArmor(List<ItemStack> drops, LivingEntity livingEntity, ItemStack itemStack, int lootBonusLevel, double dropChance) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         if (itemStack != null && itemStack.getType() != Material.AIR &&
-                (CURSE_OF_VANISH == null || itemStack.getEnchantmentLevel(CURSE_OF_VANISH) <= 0) &&
+                itemStack.getEnchantmentLevel(Enchantment.VANISHING_CURSE) <= 0 &&
                 (livingEntity.getKiller() != null || dropChance > 1) &&
                 random.nextFloat() - (float) lootBonusLevel * 0.01F < dropChance) {
             ItemStack toDrop = itemStack.clone();
             int maxDurability = toDrop.getType().getMaxDurability();
 
             if (dropChance <= 1 && plugin.getNMSAdapter().shouldArmorBeDamaged(itemStack)) {
-                int maxDur = ServerVersion.isAtLeast(ServerVersion.v1_11) ? 3 : 25;
-                toDrop.setDurability((short) (maxDurability - random.nextInt(1 + random.nextInt(Math.max(maxDurability - maxDur, 1)))));
+                toDrop.setDurability((short) (maxDurability - random.nextInt(1 + random.nextInt(Math.max(maxDurability - 3, 1)))));
             }
 
             drops.add(toDrop);

@@ -9,15 +9,12 @@ import com.bgsoftware.wildstacker.api.enums.UnstackResult;
 import com.bgsoftware.wildstacker.api.objects.StackedEntity;
 import com.bgsoftware.wildstacker.api.objects.StackedSpawner;
 import com.bgsoftware.wildstacker.api.upgrades.SpawnerUpgrade;
-import com.bgsoftware.wildstacker.hooks.listeners.IStackedBlockListener;
 import com.bgsoftware.wildstacker.menu.SpawnersManageMenu;
 import com.bgsoftware.wildstacker.objects.WStackedEntity;
 import com.bgsoftware.wildstacker.objects.WStackedSpawner;
 import com.bgsoftware.wildstacker.utils.Debug;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
 import com.bgsoftware.wildstacker.utils.Random;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
-import com.bgsoftware.wildstacker.utils.entity.EntitiesGetter;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.events.EventsCaller;
@@ -69,6 +66,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
@@ -77,10 +75,10 @@ public final class SpawnersListener implements Listener {
 
     private static final BlockFace[] blockFaces = new BlockFace[]{BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST, BlockFace.UP, BlockFace.DOWN};
 
-    private final Set<UUID> inventoryTweaksToggleCommandPlayers = new HashSet<>();
-    private final Set<UUID> alreadySpawnersPlacedPlayers = new HashSet<>();
+    private final Set<UUID> inventoryTweaksToggleCommandPlayers = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> alreadySpawnersPlacedPlayers = ConcurrentHashMap.newKeySet();
     private final Map<Entity, UUID> explodableSources = java.util.Collections.synchronizedMap(new WeakHashMap<>()); // SkyHand: creeper events run on region threads
-    private final Set<Location> paperPreSpawnChecked = java.util.concurrent.ConcurrentHashMap.newKeySet(); // SkyHand: spawners can tick on region threads
+    private final Set<Location> paperPreSpawnChecked = ConcurrentHashMap.newKeySet(); // SkyHand: spawners can tick on region threads
 
     private final WildStackerPlugin plugin;
     private final ThreadLocal<Boolean> listenToSpawnEvent = ThreadLocal.withInitial(() -> true); // SkyHand: spawners tick on region threads
@@ -88,11 +86,7 @@ public final class SpawnersListener implements Listener {
     public SpawnersListener(WildStackerPlugin plugin) {
         this.plugin = plugin;
 
-        try {
-            Class.forName("com.destroystokyo.paper.event.entity.PreSpawnerSpawnEvent");
-            plugin.getServer().getPluginManager().registerEvents(new PaperSpawnersListener(), plugin);
-        } catch (Exception ignored) {
-        }
+        plugin.getServer().getPluginManager().registerEvents(new PaperSpawnersListener(), plugin);
     }
 
     public static boolean handleSpawnerBreak(WildStackerPlugin plugin, StackedSpawner stackedSpawner, int breakAmount, Player player, boolean breakMenu) {
@@ -106,15 +100,13 @@ public final class SpawnersListener implements Listener {
             amountToCharge = chargeInfo.getKey() * (chargeInfo.getValue() ? breakAmount : 1);
         }
 
-        if (amountToCharge > 0 && plugin.getProviders().getEconomyProvider().getMoneyInBank(player) < amountToCharge) {
+        if (amountToCharge > 0 && plugin.getProviders().getMoneyInBank(player) < amountToCharge) {
             Locale.SPAWNER_BREAK_NOT_ENOUGH_MONEY.send(player, amountToCharge);
             return false;
         }
 
         if (stackedSpawner.runUnstack(breakAmount, player) == UnstackResult.SUCCESS) {
             Block block = stackedSpawner.getLocation().getBlock();
-
-            plugin.getProviders().notifyStackedBlockListeners(player, block, IStackedBlockListener.Action.BLOCK_BREAK);
 
             plugin.getProviders().getSpawnersProvider().handleSpawnerBreak(stackedSpawner, player, breakAmount, breakMenu);
 
@@ -124,7 +116,7 @@ public final class SpawnersListener implements Listener {
                 block.setType(Material.AIR);
 
             if (amountToCharge > 0)
-                plugin.getProviders().getEconomyProvider().withdrawMoney(player, amountToCharge);
+                plugin.getProviders().withdrawMoney(player, amountToCharge);
 
             Locale.SPAWNER_BREAK.send(player, EntityUtils.getFormattedType(entityType.name()), breakAmount, GeneralUtils.format(amountToCharge));
 
@@ -136,7 +128,7 @@ public final class SpawnersListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent e) {
-        if (!plugin.getSettings().spawnersStackingEnabled || e.getBlockPlaced().getType() != Materials.SPAWNER.toBukkitType())
+        if (!plugin.getSettings().spawnersStackingEnabled || e.getBlockPlaced().getType() != Material.SPAWNER)
             return;
 
         if (!alreadySpawnersPlacedPlayers.add(e.getPlayer().getUniqueId())) {
@@ -217,7 +209,7 @@ public final class SpawnersListener implements Listener {
                 amountToCharge = chargeInfo.getKey() * (chargeInfo.getValue() ? spawnerItemAmount : 1);
             }
 
-            if (amountToCharge > 0 && plugin.getProviders().getEconomyProvider().getMoneyInBank(e.getPlayer()) < amountToCharge) {
+            if (amountToCharge > 0 && plugin.getProviders().getMoneyInBank(e.getPlayer()) < amountToCharge) {
                 Locale.SPAWNER_PLACE_NOT_ENOUGH_MONEY.send(e.getPlayer(), amountToCharge);
                 e.setCancelled(true);
                 stackedSpawner.remove();
@@ -243,7 +235,7 @@ public final class SpawnersListener implements Listener {
                 //Next Spawner Placement
                 if (!plugin.getSettings().nextSpawnerPlacement && !e.getPlayer().hasPermission("wildstacker.nextplace")) {
                     for (BlockFace blockFace : blockFaces) {
-                        if (e.getBlockPlaced().getRelative(blockFace).getType() == Materials.SPAWNER.toBukkitType()) {
+                        if (e.getBlockPlaced().getRelative(blockFace).getType() == Material.SPAWNER) {
                             Locale.NEXT_SPAWNER_PLACEMENT.send(e.getPlayer());
                             e.setCancelled(true);
                             stackedSpawner.remove();
@@ -265,24 +257,6 @@ public final class SpawnersListener implements Listener {
                     return;
                 }
 
-                if (ServerVersion.isLessThan(ServerVersion.v1_9)) {
-                    boolean REPLACE_AIR = replaceAir;
-                    ItemStack LIMIT_ITEM = limitItem;
-                    int SPAWNER_ITEM_AMOUNT = spawnerItemAmount;
-
-                    Executor.sync(() -> {
-                        if (e.getBlockPlaced().getType() != Materials.SPAWNER.toBukkitType())
-                            return;
-
-                        stackedSpawner.updateName();
-
-                        finishSpawnerPlace(e.getPlayer(), stackedSpawner, amountToCharge,
-                                REPLACE_AIR, usedHand, LIMIT_ITEM, spawnerType, SPAWNER_ITEM_AMOUNT);
-                    }, 1L);
-
-                    return;
-                }
-
                 stackedSpawner.updateName();
             } else {
                 e.setCancelled(true);
@@ -291,9 +265,6 @@ public final class SpawnersListener implements Listener {
                     ItemUtils.removeItemFromHand(e.getPlayer(), 1, ItemUtils.getHand(e));
 
                 StackedSpawner targetSpawner = WStackedSpawner.of(spawnerOptional.get());
-
-                plugin.getProviders().notifyStackedBlockListeners(e.getPlayer(), targetSpawner.getLocation(),
-                        Materials.SPAWNER.toBukkitType(), (byte) 0, IStackedBlockListener.Action.BLOCK_PLACE);
 
                 spawnerItemAmount = targetSpawner.getStackAmount();
             }
@@ -313,7 +284,7 @@ public final class SpawnersListener implements Listener {
             plugin.getNMSSpawners().updateStackedSpawner(stackedSpawner);
 
         if (amountToCharge > 0)
-            plugin.getProviders().getEconomyProvider().withdrawMoney(player, amountToCharge);
+            plugin.getProviders().withdrawMoney(player, amountToCharge);
 
         //Removing item from player's inventory
         if (replaceAir && player.getGameMode() != GameMode.CREATIVE)
@@ -327,10 +298,9 @@ public final class SpawnersListener implements Listener {
         alreadySpawnersPlacedPlayers.remove(player.getUniqueId());
     }
 
-    //Priority is high so it can be fired before SilkSpawners
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent e) {
-        if (e.getBlock().getType() != Materials.SPAWNER.toBukkitType())
+        if (e.getBlock().getType() != Material.SPAWNER)
             return;
 
         if (!plugin.getSettings().spawnersStackingEnabled) {
@@ -357,7 +327,6 @@ public final class SpawnersListener implements Listener {
         handleSpawnerBreak(plugin, stackedSpawner, stackAmount, e.getPlayer(), false);
     }
 
-    //Priority is high so it can be fired before SilkSpawners
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent e) {
         if (!plugin.getSettings().spawnersStackingEnabled || plugin.getNMSAdapter().isSoftExplosion(e))
@@ -380,7 +349,7 @@ public final class SpawnersListener implements Listener {
             Block block = blockIterator.next();
 
             //Making sure it's a spawner
-            if (block.getType() != Materials.SPAWNER.toBukkitType())
+            if (block.getType() != Material.SPAWNER)
                 continue;
 
             StackedSpawner stackedSpawner = WStackedSpawner.of(block);
@@ -424,8 +393,9 @@ public final class SpawnersListener implements Listener {
                 e.getClickedBlock().getType() == Material.TNT && e.getItem() != null && e.getItem().getType().equals(Material.FLINT_AND_STEEL)) {
             Location location = e.getClickedBlock().getLocation();
             Executor.sync(() -> {
-                EntitiesGetter.getNearbyEntities(location, 1, entity -> entity instanceof TNTPrimed)
-                        .findFirst().ifPresent(entity -> explodableSources.put(entity, e.getPlayer().getUniqueId()));
+                List<Entity> primedTnt = plugin.getNMSWorld().getNearbyEntities(location, 1, entity -> entity instanceof TNTPrimed);
+                if (!primedTnt.isEmpty())
+                    explodableSources.put(primedTnt.get(0), e.getPlayer().getUniqueId());
             }, 2L);
         }
     }
@@ -567,11 +537,10 @@ public final class SpawnersListener implements Listener {
         }
     }
 
-    //Same as SilkSpawnersSpawnerChangeEvent, but will only work if SilkSpawners is disabled
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onSpawnerChange(PlayerInteractEvent e) {
         if (e.getItem() == null || e.getAction() != Action.RIGHT_CLICK_BLOCK ||
-                !Materials.isValidAndSpawnEgg(e.getItem()) || e.getClickedBlock().getType() != Materials.SPAWNER.toBukkitType())
+                !Materials.isSpawnEgg(e.getItem()) || e.getClickedBlock().getType() != Material.SPAWNER)
             return;
 
         StackedSpawner stackedSpawner = WStackedSpawner.of(e.getClickedBlock());
@@ -623,7 +592,7 @@ public final class SpawnersListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onSpawnerInteract(PlayerInteractEvent e) {
-        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock().getType() != Materials.SPAWNER.toBukkitType() ||
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock().getType() != Material.SPAWNER ||
                 !plugin.getSettings().spawnersStackingEnabled || ItemUtils.isOffHand(e))
             return;
 
@@ -671,7 +640,7 @@ public final class SpawnersListener implements Listener {
 
         switch (action) {
             case PICKUP_HALF:
-                if (e.getCurrentItem().getType() == Materials.SPAWNER.toBukkitType()) {
+                if (e.getCurrentItem().getType() == Material.SPAWNER) {
                     int spawnersAmount = ItemUtils.getSpawnerItemAmount(e.getCurrentItem());
                     if (spawnersAmount > 1 && e.getCurrentItem().getAmount() == 1) {
                         e.setCancelled(true);
@@ -690,7 +659,7 @@ public final class SpawnersListener implements Listener {
                     //noinspection all
                     action = InventoryAction.SWAP_WITH_CURSOR;
                 } else {
-                    if (e.getCursor().getType() == Materials.SPAWNER.toBukkitType()) {
+                    if (e.getCursor().getType() == Material.SPAWNER) {
                         int cursorAmount = ItemUtils.getSpawnerItemAmount(e.getCursor());
                         if (cursorAmount > 1 && e.getCursor().getAmount() == 1) {
                             e.setCancelled(true);
@@ -705,7 +674,7 @@ public final class SpawnersListener implements Listener {
                     break;
                 }
             case SWAP_WITH_CURSOR:
-                if (e.getCurrentItem().getType() == Materials.SPAWNER.toBukkitType() && e.getCursor().getType() == Materials.SPAWNER.toBukkitType()) {
+                if (e.getCurrentItem().getType() == Material.SPAWNER && e.getCursor().getType() == Material.SPAWNER) {
                     int currentAmount = ItemUtils.getSpawnerItemAmount(e.getCurrentItem()) * e.getCurrentItem().getAmount(),
                             cursorAmount = ItemUtils.getSpawnerItemAmount(e.getCursor()) * e.getCursor().getAmount();
                     EntityType currentType = plugin.getProviders().getSpawnersProvider().getSpawnerType(e.getCurrentItem());
@@ -720,7 +689,7 @@ public final class SpawnersListener implements Listener {
                 }
                 break;
             case COLLECT_TO_CURSOR:
-                if (e.getCursor().getType() == Materials.SPAWNER.toBukkitType()) {
+                if (e.getCursor().getType() == Material.SPAWNER) {
                     int newCursorAmount = ItemUtils.getSpawnerItemAmount(e.getCursor());
                     if (e.getCursor().getAmount() == 1) {
                         e.setCancelled(true);
@@ -728,7 +697,7 @@ public final class SpawnersListener implements Listener {
                         SpawnerUpgrade spawnerUpgrade = plugin.getUpgradesManager().getUpgrade(ItemUtils.getSpawnerUpgrade(e.getCurrentItem()));
                         for (int i = 0; i < e.getClickedInventory().getSize(); i++) {
                             ItemStack itemStack = e.getClickedInventory().getItem(i);
-                            if (itemStack != null && itemStack.getType() == Materials.SPAWNER.toBukkitType()) {
+                            if (itemStack != null && itemStack.getType() == Material.SPAWNER) {
                                 if (plugin.getProviders().getSpawnersProvider().getSpawnerType(itemStack) == entityType) {
                                     newCursorAmount += ItemUtils.getSpawnerItemAmount(itemStack) * itemStack.getAmount();
                                     e.getClickedInventory().setItem(i, new ItemStack(Material.AIR));
@@ -844,8 +813,9 @@ public final class SpawnersListener implements Listener {
             int mergeRadius = plugin.getSettings().entitiesMergeRadius.getOrDefault(e.getType(), SpawnCause.valueOf(e.getReason()), 0);
 
             List<StackedEntity> nearbyStackableEntities = mergeRadius <= 0 ? Collections.emptyList() :
-                    EntitiesGetter.getNearbyEntities(e.getSpawnLocation(), mergeRadius,
+                    plugin.getNMSWorld().getNearbyEntities(e.getSpawnLocation(), mergeRadius,
                                     entity -> entity.getType() == e.getType() && EntityUtils.isStackable(entity))
+                            .stream()
                             .map(WStackedEntity::of)
                             .filter(stackedEntity -> stackedEntity.getUpgrade().equals(spawnerUpgrade) &&
                                     stackedEntity.canGetStacked(spawnMobsCount) == StackCheckResult.SUCCESS)

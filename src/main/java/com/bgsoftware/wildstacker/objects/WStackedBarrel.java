@@ -1,7 +1,6 @@
 package com.bgsoftware.wildstacker.objects;
 
 import com.bgsoftware.wildstacker.WildStackerPlugin;
-import com.bgsoftware.wildstacker.api.enums.SpawnCause;
 import com.bgsoftware.wildstacker.api.enums.StackCheckResult;
 import com.bgsoftware.wildstacker.api.enums.StackResult;
 import com.bgsoftware.wildstacker.api.enums.UnstackResult;
@@ -9,7 +8,6 @@ import com.bgsoftware.wildstacker.api.objects.StackedBarrel;
 import com.bgsoftware.wildstacker.api.objects.StackedObject;
 import com.bgsoftware.wildstacker.listeners.BarrelAimListener;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
-import com.bgsoftware.wildstacker.utils.ServerVersion;
 import com.bgsoftware.wildstacker.utils.events.EventsCaller;
 import com.bgsoftware.wildstacker.utils.holograms.PacketDisplay;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
@@ -33,15 +31,16 @@ import org.bukkit.inventory.meta.ItemMeta;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
 public final class WStackedBarrel extends WStackedHologramObject<Block> implements StackedBarrel {
 
-    private final List<Inventory> linkedInventories = new ArrayList<>();
+    // Filled and emptied by the players looking at it, read when the barrel disappears
+    private final List<Inventory> linkedInventories = new CopyOnWriteArrayList<>();
 
     private final ItemStack barrelItem;
-    private ArmorStand blockDisplay;
-    // Client-side block, on server versions that have one (no server entity then). One per barrel, so its
+    // Client-side block, no server entity. One per barrel, so its
     // entity id never changes and sending it again replaces it on the client. Guarded by this.
     private PacketDisplay packetDisplay;
     private boolean packetDisplayShown = false;
@@ -92,24 +91,9 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
             this.packetDisplay = plugin.getNMSEntities().createBarrelDisplay(location, barrelItem,
                     plugin.getSettings().barrelsDisplayDistance);
 
-        if (this.packetDisplay != null) {
-            this.packetDisplayShown = true;
-            // Players that already have the chunk. The others get it with the chunk (PaperChunksHook).
-            this.packetDisplay.showToViewers();
-            return;
-        }
-
-        this.blockDisplay = plugin.getNMSEntities().createEntity(location.add(0.5, 0, 0.5),
-                ArmorStand.class, SpawnCause.CUSTOM, entity -> {
-                    ArmorStand armorStand = (ArmorStand) entity;
-                    armorStand.setVisible(false);
-                    armorStand.setSmall(true);
-                    armorStand.setGravity(false);
-                    armorStand.setHelmet(barrelItem);
-                    plugin.getNMSEntities().setCustomName(armorStand, "BlockDisplay");
-                    plugin.getNMSEntities().setCustomNameVisible(armorStand, false);
-                    return true;
-                }, null);
+        this.packetDisplayShown = true;
+        // Players that already have the chunk. The others get it with the chunk (PaperChunksHook).
+        this.packetDisplay.showToViewers();
     }
 
     @Override
@@ -117,18 +101,6 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
         if (this.packetDisplayShown) {
             this.packetDisplayShown = false;
             this.packetDisplay.hideFromViewers();
-        }
-
-        ArmorStand blockDisplay = this.blockDisplay;
-        if (blockDisplay == null)
-            return;
-
-        this.blockDisplay = null;
-
-        if (ServerVersion.isAtLeast(ServerVersion.v1_17) && !Bukkit.isPrimaryThread()) {
-            Executor.sync(blockDisplay::remove);
-        } else {
-            blockDisplay.remove();
         }
     }
 
@@ -142,7 +114,8 @@ public final class WStackedBarrel extends WStackedHologramObject<Block> implemen
 
     @Override
     public ArmorStand getDisplayBlock() {
-        return blockDisplay;
+        // The block is only on the clients: there is no entity to give.
+        return null;
     }
 
     /**

@@ -12,7 +12,6 @@ import com.bgsoftware.wildstacker.api.objects.StackedSpawner;
 import com.bgsoftware.wildstacker.api.upgrades.SpawnerUpgrade;
 import com.bgsoftware.wildstacker.loot.LootTable;
 import com.bgsoftware.wildstacker.utils.GeneralUtils;
-import com.bgsoftware.wildstacker.utils.entity.EntitiesGetter;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.entity.EntityUtils;
 import com.bgsoftware.wildstacker.utils.entity.StackCheck;
@@ -20,7 +19,6 @@ import com.bgsoftware.wildstacker.utils.events.EventsCaller;
 import com.bgsoftware.wildstacker.utils.items.ItemStackList;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
 import com.bgsoftware.wildstacker.utils.legacy.EntityTypes;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import com.bgsoftware.wildstacker.utils.pair.Pair;
 import com.bgsoftware.wildstacker.utils.particles.ParticleWrapper;
 import com.bgsoftware.wildstacker.utils.threads.Executor;
@@ -85,10 +83,6 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
         if (EntityUtils.isStackable(livingEntity))
             return plugin.getSystemManager().getStackedEntity(livingEntity);
 
-        String customFailureReason = plugin.getProviders().checkStackEntity(livingEntity);
-        if (customFailureReason != null)
-            throw new IllegalArgumentException(customFailureReason);
-
         throw new IllegalArgumentException("The entity-type " + livingEntity.getType() + " is not a stackable entity.");
     }
 
@@ -151,7 +145,7 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
         Executor.runAtEndOfTick(() -> {
             //Drop leash if exists
             if (object.isLeashed()) {
-                ItemUtils.dropItem(new ItemStack(Materials.LEAD.toBukkitType()), getLocation());
+                ItemUtils.dropItem(new ItemStack(Material.LEAD), getLocation());
                 object.setLeashHolder(null);
             }
 
@@ -174,7 +168,6 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
             Executor.sync(() -> {
                 setCustomName(customName);
                 setCustomNameVisible(nameVisible);
-                plugin.getProviders().notifyNameChangeListeners(object);
             });
         } catch (NullPointerException ignored) {
         }
@@ -292,7 +285,7 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
 
         plugin.getSystemManager().updateLinkedEntity(object, targetEntity.getLivingEntity());
 
-        if (object.getType().name().equals("PARROT"))
+        if (object.getType() == EntityType.PARROT)
             Executor.sync(() -> EntityUtils.removeParrotIfShoulder((Parrot) object));
 
         this.remove();
@@ -468,24 +461,15 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
         if (amount <= 0)
             return null;
 
-        StackedEntity duplicate;
+        StackedEntity duplicate = WStackedEntity.of(plugin.getSystemManager().spawnEntityWithoutStacking(
+                object.getLocation(), getType().getEntityClass(), spawnCause, beforeSpawnConsumer, null));
 
-        LivingEntity customDuplicate = plugin.getProviders().tryDuplicateEntity(object);
-        if (customDuplicate != null) {
-            duplicate = WStackedEntity.of(customDuplicate);
-            duplicate.setStackAmount(amount, true);
-        } else {
-            duplicate = WStackedEntity.of(plugin.getSystemManager().spawnEntityWithoutStacking(
-                    object.getLocation(), getType().getEntityClass(), spawnCause, beforeSpawnConsumer, null));
+        duplicate.setStackAmount(amount, true);
 
-            duplicate.setStackAmount(amount, true);
+        plugin.getNMSAdapter().updateEntity(object, duplicate.getLivingEntity());
 
-            plugin.getNMSAdapter().updateEntity(object, duplicate.getLivingEntity());
-
-            if (plugin.getSettings().keepFireEnabled && object.getFireTicks() > 0)
-                duplicate.getLivingEntity().setFireTicks(160);
-
-        }
+        if (plugin.getSettings().keepFireEnabled && object.getFireTicks() > 0)
+            duplicate.getLivingEntity().setFireTicks(160);
 
         EventsCaller.callDuplicateSpawnEvent(this, duplicate);
 
@@ -684,19 +668,17 @@ public final class WStackedEntity extends WAsyncStackedObject<LivingEntity> impl
             Optional<LivingEntity> nearbyEntity = plugin.getNMSWorld().findNearbyEntity(object, range, entity ->
                     EntityUtils.isStackable(entity) && runStackCheck(WStackedEntity.of(entity)) == StackCheckResult.SUCCESS);
 
-            if (nearbyEntity != null) {
-                if (nearbyEntity.isPresent())
-                    stackIntoNearby(WStackedEntity.of(nearbyEntity.get()), result);
-                else if (result != null)
-                    result.accept(Optional.empty());
-                return;
-            }
+            if (nearbyEntity.isPresent())
+                stackIntoNearby(WStackedEntity.of(nearbyEntity.get()), result);
+            else if (result != null)
+                result.accept(Optional.empty());
+            return;
         }
 
         // Only same-type neighbours can pass runStackCheck (areSimilar), so no stacked object is built for the others.
         EntityType entityType = object.getType();
-        List<StackedEntity> nearbyEntities = EntitiesGetter.getNearbyEntities(entityLocation, range,
-                        entity -> entity.getType() == entityType && EntityUtils.isStackable(entity))
+        List<StackedEntity> nearbyEntities = plugin.getNMSWorld().getNearbyEntities(entityLocation, range,
+                        entity -> entity.getType() == entityType && EntityUtils.isStackable(entity)).stream()
                 .map(WStackedEntity::of).filter(stackedEntity -> runStackCheck(stackedEntity) == StackCheckResult.SUCCESS)
                 .collect(Collectors.toList());
 

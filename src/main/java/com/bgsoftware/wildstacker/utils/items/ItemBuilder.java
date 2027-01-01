@@ -1,7 +1,6 @@
 package com.bgsoftware.wildstacker.utils.items;
 
 import com.bgsoftware.wildstacker.WildStackerPlugin;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -22,10 +21,6 @@ public final class ItemBuilder {
     private ItemStack itemStack;
     private ItemMeta itemMeta;
     private String texture;
-
-    public ItemBuilder(Materials material) {
-        this(material.toBukkitItem());
-    }
 
     public ItemBuilder(ItemStack itemStack) {
         this.itemStack = itemStack.clone();
@@ -145,7 +140,7 @@ public final class ItemBuilder {
     }
 
     public ItemBuilder asSkullOf(String texture) {
-        if (itemStack.isSimilar(Materials.PLAYER_HEAD.toBukkitItem()))
+        if (itemStack.isSimilar(new ItemStack(Material.PLAYER_HEAD)))
             this.texture = texture;
         return this;
     }

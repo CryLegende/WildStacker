@@ -13,6 +13,21 @@
       ]
     },
     {
+      "chance": 100,
+      "vehicle": [
+        "CAMEL_HUSK"
+      ],
+      "items": [
+        {
+          "type": "RABBIT_FOOT",
+          "chance": 100,
+          "min": 0,
+          "max": 1,
+          "looting": true
+        }
+      ]
+    },
+    {
       "chance": 1.5,
       "items": [
         {

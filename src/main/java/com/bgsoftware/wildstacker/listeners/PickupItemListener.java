@@ -8,7 +8,6 @@ import com.bgsoftware.wildstacker.objects.WStackedItem;
 import com.bgsoftware.wildstacker.utils.entity.EntityStorage;
 import com.bgsoftware.wildstacker.utils.events.HandlerListWrapper;
 import com.bgsoftware.wildstacker.utils.items.ItemUtils;
-import com.bgsoftware.wildstacker.utils.legacy.Materials;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
@@ -20,7 +19,6 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 
-import javax.annotation.Nullable;
 import java.util.EnumMap;
 import java.util.function.Consumer;
 
@@ -33,20 +31,9 @@ public class PickupItemListener {
     public PickupItemListener(WildStackerPlugin plugin) {
         this.plugin = plugin;
 
-        if (EventType.PLAYER_ATTEMPT_PICKUP_ITEM_EVENT.eventClass != null) {
-            plugin.getServer().getPluginManager().registerEvents(new PlayerAttemptPickup(), plugin);
-            EventType.PLAYER_ATTEMPT_PICKUP_ITEM_EVENT.isFirstPickupEvent = true;
-        }
-
-        if (EventType.PLAYER_PICKUP_ITEM_EVENT.eventClass != null) {
-            plugin.getServer().getPluginManager().registerEvents(new PlayerPickup(), plugin);
-            if (EventType.PLAYER_ATTEMPT_PICKUP_ITEM_EVENT.eventClass == null)
-                EventType.PLAYER_PICKUP_ITEM_EVENT.isFirstPickupEvent = true;
-        }
-
-        if (EventType.ENTITY_PICKUP_ITEM_EVENT.eventClass != null) {
-            plugin.getServer().getPluginManager().registerEvents(new EntityPickup(), plugin);
-        }
+        plugin.getServer().getPluginManager().registerEvents(new PlayerAttemptPickup(), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new PlayerPickup(), plugin);
+        plugin.getServer().getPluginManager().registerEvents(new EntityPickup(), plugin);
     }
 
     /**
@@ -77,19 +64,17 @@ public class PickupItemListener {
         // We have a custom pickup logic for items that needs to be called.
         // Because there are 3 different pickup events, and we only want to run it once for an item,
         // we call it for the following events:
-        //  1) PlayerAttemptPickupItemEvent - if exists
-        //  2) PlayerPickupItemEvent - if `PlayerAttemptPickupItemEvent` does not exist
-        //  3) EntityPickupItemEvent - if the picker is not a player
-        if (!eventType.isFirstPickupEvent && (eventType != EventType.ENTITY_PICKUP_ITEM_EVENT || entityPicker instanceof Player))
+        //  1) PlayerAttemptPickupItemEvent
+        //  2) EntityPickupItemEvent - if the picker is not a player
+        if (eventType != EventType.PLAYER_ATTEMPT_PICKUP_ITEM_EVENT &&
+                (eventType != EventType.ENTITY_PICKUP_ITEM_EVENT || entityPicker instanceof Player))
             return false;
 
         // It should be called only if one of the following conditions is met:
         //  1) Item stacking is enabled
         //  2) The item's stack size is larger than the maximum stack size
-        //  3) Buckets stacking is enabled and the item is a bucket
         if (plugin.getSettings().itemsStackingEnabled ||
-                stackedItem.getStackAmount() > itemStack.getMaxStackSize() ||
-                (plugin.getSettings().bucketsStackerEnabled && Materials.isBucket(itemStack.getType()))) {
+                stackedItem.getStackAmount() > itemStack.getMaxStackSize()) {
             return plugin.getNMSEntities().handleItemPickup(entityPicker, stackedItem, remaining);
         }
 
@@ -99,18 +84,13 @@ public class PickupItemListener {
     public static void injectHandlerLists() {
         for (EventType eventType : EventType.values()) {
             // Changes HandlerList of the event to only include WildStacker's listeners.
-            try {
-                Class<?> eventClass = Class.forName(eventType.eventClassName);
+            ReflectField<HandlerList> handlerListField = findHandlerListField(eventType.eventClass);
 
-                ReflectField<HandlerList> handlerListField = findHandlerListField(eventClass);
+            HandlerList original = handlerListField.get(null);
+            HandlerListWrapper newHandlerList = new HandlerListWrapper(original);
+            handlerListField.set(null, newHandlerList);
 
-                HandlerList original = handlerListField.get(null);
-                HandlerListWrapper newHandlerList = new HandlerListWrapper(original);
-                handlerListField.set(null, newHandlerList);
-
-                CACHED_HANDLER_LIST.put(eventType, newHandlerList);
-            } catch (ClassNotFoundException ignored) {
-            }
+            CACHED_HANDLER_LIST.put(eventType, newHandlerList);
         }
     }
 
@@ -198,27 +178,13 @@ public class PickupItemListener {
 
     private enum EventType {
 
-        PLAYER_ATTEMPT_PICKUP_ITEM_EVENT("org.bukkit.event.player.PlayerAttemptPickupItemEvent"),
-        ENTITY_PICKUP_ITEM_EVENT("org.bukkit.event.entity.EntityPickupItemEvent"),
-        PLAYER_PICKUP_ITEM_EVENT("org.bukkit.event.player.PlayerPickupItemEvent");
+        PLAYER_ATTEMPT_PICKUP_ITEM_EVENT(org.bukkit.event.player.PlayerAttemptPickupItemEvent.class),
+        ENTITY_PICKUP_ITEM_EVENT(org.bukkit.event.entity.EntityPickupItemEvent.class),
+        PLAYER_PICKUP_ITEM_EVENT(org.bukkit.event.player.PlayerPickupItemEvent.class);
 
-        private final String eventClassName;
+        private final Class<? extends Event> eventClass;
 
-        @Nullable
-        private final Class<?> eventClass;
-
-        private boolean isFirstPickupEvent = false;
-
-        EventType(String eventClassName) {
-            this.eventClassName = eventClassName;
-
-            Class<?> eventClass;
-            try {
-                eventClass = Class.forName(eventClassName);
-            } catch (ClassNotFoundException error) {
-                eventClass = null;
-            }
-
+        EventType(Class<? extends Event> eventClass) {
             this.eventClass = eventClass;
         }
 
