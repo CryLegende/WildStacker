@@ -8,7 +8,8 @@ This is a fork of [WildStacker](https://github.com/BG-Software-LLC/WildStacker),
 - one Minecraft version, **26.4** on Paper and its forks, instead of every one since 1.8;
 - items, entities, spawners and barrels; stacked buckets and stews are gone;
 - links with SuperiorSkyblock2, Vault, WorldGuard, FastAsyncWorldEdit and PlaceholderAPI only;
-- a menu to take blocks out of a barrel (`barrel-menu.yml` and `barrel-menu-messages.yml`).
+- a menu to take blocks out of a barrel (`barrel-menu.yml` and `barrel-menu-messages.yml`), first written by Topicfly
+  for SkyHand.
 
 The database, the items of the players and the API are those of the original plugin.
 

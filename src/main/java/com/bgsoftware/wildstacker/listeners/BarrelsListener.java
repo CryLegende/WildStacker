@@ -70,6 +70,7 @@ public final class BarrelsListener implements Listener {
             return;
 
         EquipmentSlot usedHand = ItemUtils.getHand(e);
+        WStackedBarrel placedBarrel = null;
 
         try {
             int toPlace = ItemUtils.getSpawnerItemAmount(inHand);
@@ -92,6 +93,13 @@ public final class BarrelsListener implements Listener {
             Executor.sync(() -> alreadyBarrelsPlacedPlayers.remove(e.getPlayer().getUniqueId()), 2L);
 
             StackedBarrel stackedBarrel = WStackedBarrel.of(e.getBlockPlaced());
+            placedBarrel = (WStackedBarrel) stackedBarrel;
+
+            // The block only becomes a CAULDRON one tick later, and performCacheClear removes the barrels which are not one.
+            // It runs beside the server: the barrel is "not-ready" before any other plugin hears about it, and until the
+            // block is changed.
+            // https://github.com/BG-Software-LLC/WildStacker/issues/1089
+            placedBarrel.setReady(false);
 
             if (!stackedBarrel.isCached()) {
                 stackedBarrel.remove();
@@ -136,12 +144,6 @@ public final class BarrelsListener implements Listener {
                 if (e.getPlayer().getGameMode() != GameMode.CREATIVE)
                     ItemUtils.removeItemFromHand(e.getPlayer(), 1, usedHand);
 
-                // Down below we set the block type to CAULDRON only one tick in delay, which could
-                // cause a race-condition with performCacheClear. For this reason, we mark the barrel
-                // as "not-ready" and only mark it as ready again after the block type is changed.
-                // https://github.com/BG-Software-LLC/WildStacker/issues/1089
-                ((WStackedBarrel) stackedBarrel).setReady(false);
-
                 //Because we cancel the event (tile entity issues), we need to change the block on a tick after that.
                 Executor.sync(() -> {
                     e.getBlock().setType(Material.CAULDRON);
@@ -163,6 +165,8 @@ public final class BarrelsListener implements Listener {
 
             finishBarrelPlace(e.getPlayer(), usedHand, stackedBarrel, REPLACE_AIR);
         } catch (Exception ex) {
+            if (placedBarrel != null)
+                placedBarrel.setReady(true);
             alreadyBarrelsPlacedPlayers.remove(e.getPlayer().getUniqueId());
             throw ex;
         }
@@ -266,6 +270,9 @@ public final class BarrelsListener implements Listener {
             if (stackedBarrel.runUnstack(amount, e.getEntity()) == UnstackResult.SUCCESS) {
                 ItemStack barrelItem = EventsCaller.callBarrelDropEvent(stackedBarrel, null, amount);
                 ItemUtils.dropItem(barrelItem, block.getLocation());
+
+                if (stackedBarrel.getStackAmount() <= 0)
+                    block.setType(Material.AIR);
             }
 
             blockListIterator.remove();

@@ -556,6 +556,7 @@ public final class SettingsHandler {
         WildStackerPlugin plugin = WildStackerPlugin.getPlugin();
         checkSyntax(new File(plugin.getDataFolder(), "config.yml"));
         checkSyntax(new File(plugin.getDataFolder(), "custom-names.yml"));
+        checkSyntax(new File(plugin.getDataFolder(), "lang.yml"));
         plugin.setSettings(new SettingsHandler(plugin));
     }
 
