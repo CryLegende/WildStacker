@@ -1,0 +1,108 @@
+# Menu de retrait des tonneaux (blocs stackés)
+#
+# Un clic gauche sur un tonneau de plus d'un bloc ouvre un menu qui retire des piles entières, remplit l'inventaire ou
+# retire tout ce qui rentre. Les blocs vont dans l'inventaire du joueur, le reste reste dans le tonneau. Un tonneau vidé
+# disparaît.
+# Seuls les membres de l'île où se trouve le tonneau (ou le staff en /is admin bypass) peuvent l'ouvrir. Le retrait est
+# un retrait normal : SuperiorSkyblock2 met à jour la valeur et le niveau de l'île et applique ses permissions de rôle.
+# Sans SuperiorSkyblock2, le menu ne s'ouvre pas.
+# Chaque retrait est noté dans SHLogs (WildStacker/<mois>/retraits), ou dans la console sans SHLogs.
+#
+# Commande : /stacker reload recharge ce fichier et barrel-menu-messages.yml avec le reste de WildStacker. Un fichier YAML
+# invalide laisse l'ancienne configuration en place et affiche le fichier et la ligne de l'erreur.
+#
+# Permissions :
+#   shwildstackerbarrel.use      Ouvrir le menu d'un tonneau (op par défaut, voir required-permission).
+#   shwildstackerbarrel.alerts   Recevoir les alertes du staff (op par défaut, voir alerts.permission).
+#
+# Le titre du menu, les noms et descriptions des boutons et les messages sont dans barrel-menu-messages.yml.
+# Les noms des blocs sont ceux de custom-names.yml.
+
+# Permission demandée pour ouvrir le menu d'un tonneau. Laisser vide pour ne rien demander.
+required-permission: shwildstackerbarrel.use
+
+# Distance maximale, en blocs, entre le joueur et le tonneau au moment du clic dans le menu.
+max-distance: 8
+
+# Retrait (en blocs) à partir duquel il est marqué « important » dans le journal des retraits et répété dans la console.
+important-withdrawal: 576
+
+# Son joué au joueur après un retrait (validation) : identifiant Minecraft. Vide ou none = aucun son.
+withdraw-sound: entity.experience_orb.pickup
+withdraw-sound-volume: 0.35
+withdraw-sound-pitch: 1.2
+
+# Son joué au joueur dont le retrait est refusé (tonneau disparu, bloc changé, pas votre île, inventaire plein).
+# Vide ou none = aucun son.
+refus-sound: entity.villager.no
+refus-sound-volume: 0.6
+refus-sound-pitch: 1.0
+
+# Écrit dans la console chaque ouverture de menu et chaque refus.
+debug: false
+
+alerts:
+  # Permission des membres du staff qui reçoivent les alertes.
+  permission: shwildstackerbarrel.alerts
+  # Affiche chaque retrait dans la barre d'action du staff.
+  withdrawals: true
+
+menu:
+  # Nombre de lignes du menu, de 1 à 6.
+  rows: 4
+  # Case de l'icône qui montre le bloc stocké, sa quantité et les niveaux d'île qu'il représente (-1 = pas d'icône).
+  info-slot: 4
+  # Matériau des cases sans bouton. Laisser vide pour les laisser vides.
+  filler: gray_stained_glass_pane
+  # Boutons du menu. Le nom de chaque bouton renvoie à son texte dans barrel-menu-messages.yml (menu.buttons.<nom>).
+  #   slot       case du bouton, de 0 à (lignes x 9) - 1
+  #   material   matériau affiché ; barrel = le bloc stocké dans le tonneau
+  #   amount     nombre d'items affiché sur le bouton
+  #   withdraw   nombre de piles à retirer, all (tout ce qui rentre, avec le message d'inventaire plein s'il en
+  #              reste) ou inventory (remplit l'inventaire sans ce message)
+  buttons:
+    break1:
+      slot: 10
+      material: barrel
+      amount: 1
+      withdraw: 1
+    break2:
+      slot: 11
+      material: barrel
+      amount: 2
+      withdraw: 2
+    break3:
+      slot: 12
+      material: barrel
+      amount: 3
+      withdraw: 3
+    break4:
+      slot: 13
+      material: barrel
+      amount: 4
+      withdraw: 4
+    break5:
+      slot: 14
+      material: barrel
+      amount: 5
+      withdraw: 5
+    break6:
+      slot: 15
+      material: barrel
+      amount: 6
+      withdraw: 6
+    break7:
+      slot: 16
+      material: barrel
+      amount: 7
+      withdraw: 7
+    remove-inv:
+      slot: 30
+      material: chest
+      amount: 64
+      withdraw: inventory
+    remove-all:
+      slot: 32
+      material: hopper
+      amount: 1
+      withdraw: all

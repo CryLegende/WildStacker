@@ -27,7 +27,7 @@ loadbefore:
 commands:
   stacker:
     description: Main command for the plugin
-    aliases: [ wstacker, ws ]
+    aliases: [ wstacker, ws, shwildstackerbarrel, shwsb ]
 
 permissions:
   wildstacker.*:
@@ -75,3 +75,10 @@ permissions:
     description: Gives access to use the toggle command if enabled.
   wildstacker.charge.bypass:
     description: Bypass charging for placing and breaking spawners
+  # The names of the plugin this menu comes from: the groups of the server have them.
+  shwildstackerbarrel.use:
+    description: Gives access to the withdraw menu of the barrels (required-permission in barrel-menu.yml).
+    default: op
+  shwildstackerbarrel.alerts:
+    description: Gives access to the withdrawal alerts (alerts.permission in barrel-menu.yml).
+    default: op

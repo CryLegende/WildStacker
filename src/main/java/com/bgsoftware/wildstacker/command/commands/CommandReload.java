@@ -2,6 +2,7 @@ package com.bgsoftware.wildstacker.command.commands;
 
 import com.bgsoftware.wildstacker.Locale;
 import com.bgsoftware.wildstacker.WildStackerPlugin;
+import com.bgsoftware.wildstacker.barrelmenu.BarrelMenuManager;
 import com.bgsoftware.wildstacker.command.ICommand;
 import com.bgsoftware.wildstacker.handlers.LootHandler;
 import com.bgsoftware.wildstacker.handlers.SettingsHandler;
@@ -51,7 +52,10 @@ public final class CommandReload implements ICommand {
     public void perform(WildStackerPlugin plugin, CommandSender sender, String[] args) {
         Executor.async(() -> {
             try {
+                // Everything is read before anything is replaced
+                BarrelMenuManager.Loaded barrelMenu = plugin.getBarrelMenu().read();
                 SettingsHandler.reload();
+                plugin.getBarrelMenu().use(barrelMenu);
             } catch (InvalidConfigurationException error) {
                 Locale.RELOAD_FAILED.send(sender, error.getMessage());
                 return;

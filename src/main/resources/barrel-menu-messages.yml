@@ -1,0 +1,139 @@
+# Textes du menu de retrait des tonneaux (barrel-menu.yml). Un message vide ("") n'est pas envoyé.
+# Couleurs : codes & (&a, &l...) et hexadécimal &#RRGGBB.
+#
+# Placeholders des boutons du menu :
+#   %block_name%          nom du bloc stocké (custom-names.yml)
+#   %block_amount%        blocs dans le tonneau à l'ouverture du menu
+#   %withdraw_amount%     blocs que le bouton retire, selon la place dans l'inventaire
+#   %block_amount_after%  blocs qui restent dans le tonneau après ce retrait
+#
+# Placeholders des messages :
+#   %amount%       blocs retirés
+#   %block_name%   nom du bloc stocké
+#   %stack%        piles retirées (formats stacks et stacks-with-rest)
+#   %permission%   permission demandée (required-permission de barrel-menu.yml)
+
+menu:
+  title: "&8Retirer des blocs"
+  # Icône du haut (info-slot de barrel-menu.yml). %levels% : niveaux d'île que représentent les blocs du tonneau.
+  info:
+    name: "&6&l%block_name%"
+    lore:
+      - ""
+      - "  &8→ &7Quantité : &e%block_amount% blocs"
+      - "  &8→ &7Niveaux d'île : &e%levels%"
+      - ""
+      - "&8&l« &7Ces blocs comptent &edéjà &7dans le niveau"
+      - "&7de l'île, comme s'ils étaient posés &8&l»"
+  # La même, pour un bloc qui ne donne aucun niveau d'île.
+  info-no-level:
+    name: "&6&l%block_name%"
+    lore:
+      - ""
+      - "  &8→ &7Quantité : &e%block_amount% blocs"
+      - "  &8→ &7Niveaux d'île : &eaucun"
+  buttons:
+    break1:
+      name: "&6Retirer &n1 stack"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour retirer &n1 stack&8&o ))"
+    break2:
+      name: "&6Retirer &n2 stack"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour retirer &n2 stack&8&o ))"
+    break3:
+      name: "&6Retirer &n3 stack"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour retirer &n3 stack&8&o ))"
+    break4:
+      name: "&6Retirer &n4 stack"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour retirer &n4 stack&8&o ))"
+    break5:
+      name: "&6Retirer &n5 stack"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour retirer &n5 stack&8&o ))"
+    break6:
+      name: "&6Retirer &n6 stack"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour retirer &n6 stack&8&o ))"
+    break7:
+      name: "&6Retirer &n7 stack"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour retirer &n7 stack&8&o ))"
+    remove-inv:
+      name: "&6Remplir l'inventaire"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour remplir votre inventaire &8&o))"
+    remove-all:
+      name: "&6Tout retirer"
+      lore:
+        - ""
+        - "&7&l« &f&l%block_name% &8&l»"
+        - "  &8→ &7Quantité actuelle : &e%block_amount% blocs"
+        - "  &8→ &7%block_amount_after% blocs &8après retrait"
+        - ""
+        - "&8&o(( &6&oCliquez pour tout retirer &8&o))"
+
+remove-block: "&7&l« &e&lSH &8&l» &7Vous venez de retirer &e%amount% %block_name% &7(&e%stack% stack(s)&7) du bloc stack."
+# Format de %stack% : sans reste, puis avec un reste de moins d'une pile
+stacks: "%stacks%"
+stacks-with-rest: "%stacks% (%rest% items)"
+full-inventory: "&7&l« &c&lSH &8&l» &7Votre inventaire est plein, le reste est resté dans le &cbloc stack&7."
+barrel-gone: "&cCe tonneau de stockage est désormais vide ou a été retiré !"
+invalid-block: "&7&l« &c&lSH &8&l» &cVous ne pouvez pas retirer de blocs. Le bloc stack n'existe plus..."
+no-island: "&7&l« &c&lSH &8&l» &cVous devez être sur votre île pour utiliser les blocs stack."
+block-destroy-permission: "&7&l« &c&lSH &8&l» &cVous ne pouvez pas casser ce block stack. Veuillez prévenir l'administration de SkyHand.\n&8(SHWSB • ᴘᴇʀᴍɪѕѕɪᴏɴ ᴍᴀɴǫᴜᴀɴᴛᴇ)"
+
+# Alertes du staff (permission alerts.permission de barrel-menu.yml)
+#   %player%     joueur
+#   %amount%     blocs retirés
+#   %block%      matériau du tonneau
+#   %x% %y% %z%  position du tonneau
+#   %left%       blocs restant dans le tonneau
+#   %location%   monde et position du tonneau
+alerts:
+  # Barre d'action, à chaque retrait (alerts.withdrawals de barrel-menu.yml)
+  withdrawal: "&7&l« &c&lSH &8&l» &r &c%player% &fa retiré &6%amount% %block% &7(Position: &e%x%&7/&e%y%&7/&e%z% &7| &4Reste %left%&7)"
+  # Tchat, quand un joueur clique dans le menu d'un tonneau qui n'existe plus (seulement avec debug: true)
+  barrel-gone: "&7&l« &c&lSH &8&l» &r&fDésynchronysation empêchée : &e%player% &f a cliqué sur un barrel fantôme/vide à %location%"

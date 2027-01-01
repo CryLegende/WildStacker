@@ -3,6 +3,8 @@ package com.bgsoftware.wildstacker;
 import com.bgsoftware.common.dependencies.DependenciesManager;
 import com.bgsoftware.wildstacker.api.WildStacker;
 import com.bgsoftware.wildstacker.api.WildStackerAPI;
+import com.bgsoftware.wildstacker.barrelmenu.BarrelMenuListener;
+import com.bgsoftware.wildstacker.barrelmenu.BarrelMenuManager;
 import com.bgsoftware.wildstacker.command.CommandsHandler;
 import com.bgsoftware.wildstacker.handlers.DataHandler;
 import com.bgsoftware.wildstacker.handlers.LootHandler;
@@ -60,6 +62,7 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
     private UpgradesHandler upgradesHandler;
     private DataHandler dataHandler;
     private ProvidersHandler providersHandler;
+    private BarrelMenuManager barrelMenu;
     private volatile LootHandler lootHandler;
 
     private NMSAdapter nmsAdapter;
@@ -165,6 +168,8 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
         providersHandler = new ProvidersHandler(this);
         lootHandler = new LootHandler(this);
 
+        barrelMenu = new BarrelMenuManager(this);
+
         Locale.reload();
 
         BarrelsListener barrelsListener = new BarrelsListener(this);
@@ -172,6 +177,7 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI"))
             PlaceholderAPIHook.register(this, barrelsListener);
         getServer().getPluginManager().registerEvents(new BarrelAimListener(this), this);
+        getServer().getPluginManager().registerEvents(new BarrelMenuListener(this, barrelMenu), this);
         getServer().getPluginManager().registerEvents(new ChunksListener(this), this);
         getServer().getPluginManager().registerEvents(new EntitiesListener(this), this);
         getServer().getPluginManager().registerEvents(new ItemsListener(this), this);
@@ -278,6 +284,10 @@ public final class WildStackerPlugin extends JavaPlugin implements WildStacker {
 
     public ProvidersHandler getProviders() {
         return providersHandler;
+    }
+
+    public BarrelMenuManager getBarrelMenu() {
+        return barrelMenu;
     }
 
     public DataHandler getDataHandler() {
